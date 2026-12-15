@@ -63,7 +63,7 @@ test(`add → crop → preview → export (single + ZIP) · ${encoder === 'nativ
 
   await page.goto('/');
   // Opens straight into the workspace.
-  await expect(page.getByText('Drop Figma screenshots here')).toBeVisible();
+  await expect(page.getByText('Drop images here')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download WebP' })).toBeDisabled();
   await shot('00-empty');
 
@@ -251,7 +251,7 @@ test('keyboard: Tab reaches crop area, controls and export', async ({ page }) =>
   await page.getByTestId('download-one').focus();
   await expect(page.getByTestId('download-one')).toBeEnabled({ timeout: 20_000 });
   const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
-  expect(dl.suggestedFilename()).toBe('wide-dashboard_original_1600x700.webp');
+  expect(dl.suggestedFilename()).toBe('wide-dashboard_original_1920x840.webp'); // Portfolio preset: max 1,920 px
 });
 
 test('browser claims WebP but toBlob returns PNG: falls back, still saves real WebP', async ({ page }) => {
@@ -302,7 +302,7 @@ test('layout: workspace order and no horizontal overflow', async ({ page }, info
     // Strip left, canvas centre, settings right.
     expect(strip.x).toBeLessThan(stage.x);
     expect(stage.x + stage.width).toBeLessThanOrEqual(crop.x);
-    expect(stage.width).toBeGreaterThan(800);
+    expect(stage.width).toBeGreaterThan(page.viewportSize()!.width * 0.5); // 920 px at 1,440; 620 px at 1,180
   }
   await page.screenshot({ path: join('test-output', info.project.name, 'layout-full.png'), fullPage: true });
 });

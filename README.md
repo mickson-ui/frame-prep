@@ -1,15 +1,26 @@
 # Frame Prep
 
-**Crop a batch of screenshots, see how each will sit in a portfolio case study, then download the exact WebP you previewed.** Frame Prep runs in the browser. It never uploads your images or changes the originals.
+**Crop a batch of screenshots, see how each will sit in a portfolio case study, then download the exact JPG or WebP you previewed.** Frame Prep runs in the browser. It never uploads your images or changes the originals.
 
 ## How to use it
 
-1. **Add screenshots.** Drop in PNG, JPEG, or WebP files.
+1. **Add images.** Drop in screenshots, photos, or covers as PNG, JPEG, or WebP files.
 2. **Crop each image.** Keep the original ratio or choose 16:9, 4:3, 1:1, or 9:16. Drag to position, scroll to zoom, or use the sliders. Each image keeps its own crop while you work.
 3. **Check the layout.** Switch between phone and desktop case-study previews. Set how wide the image should appear, including a narrow phone screenshot on a desktop page. Changing that width does not alter the exported file.
-4. **Export.** Set a maximum width and quality, then download one WebP or the whole batch as a ZIP. Frame Prep never upscales and gives duplicate filenames distinct names.
+4. **Export.** Pick a preset. One click sets format, size, and quality:
+   - **WhatsApp:** JPG, max width 1,600 px.
+   - **Portfolio:** WebP, max width 1,920 px.
+   - **Reel Cover:** exactly 1,080 × 1,920 px. JPG by default, WebP optional.
 
-**Keyboard:** Focus the crop canvas. Use the arrow keys to move the crop, Shift for larger steps, `+` and `-` to zoom, or `0` to reset position and zoom.
+   All presets start at quality 82. WhatsApp and Portfolio never upscale, and you can adjust their max width below the presets. **Reset** returns to the preset's values. Switching presets never changes your crops.
+
+   Reel Cover keeps its own 9:16 crop for each image, so your other crops stay as they are. The crop always fills the frame and is never stretched. Drag it or use the focal-point sliders to choose what stays in view. If a crop is smaller than 1,080 × 1,920, Frame Prep says how much it would be enlarged. It saves nothing until you agree: enlarge, choose another image, leave it out of the ZIP, or cancel. Changing that crop withdraws your agreement.
+
+   For each image, the panel shows original and exported dimensions and real file sizes, and says when a file got bigger. Batch totals show the bytes saved or added. Images that fail to encode are listed by name and left out. Download one file or the whole batch as a ZIP. Frame Prep gives duplicate filenames distinct names, and file extensions always match the real format.
+
+**Keyboard:** Focus the crop canvas. Use the arrow keys to move the crop, Shift for larger steps, `+` and `-` to zoom, or `0` to reset position and zoom. The enlargement prompt opens with focus on **Cancel**, so pressing Enter never approves it. Esc also cancels, Tab stays inside the prompt, and closing it returns focus to the download button you used.
+
+**Touch:** On phones and tablets every control is at least 44 × 44 px.
 
 ## Run locally
 
@@ -33,7 +44,15 @@ The deployable site is in `dist/`. No environment variables or backend are requi
 
 Frame Prep uses React, TypeScript, Vite, and Canvas. Image decoding, cropping, encoding, and ZIP creation all happen in your tab. There are no accounts or analytics. If a browser cannot encode WebP natively, Frame Prep loads its bundled WebAssembly encoder from the same host and still processes pixels locally. It checks the output rather than saving a PNG with a WebP extension.
 
-Exports were verified in desktop Chrome and Mac Safari. The hosted preview was also tested on an iPhone in Safari. Reloading clears the batch. Very large images can exceed mobile canvas memory limits, and exports do not preserve EXIF or ICC profiles.
+JPG exports respect the photo's EXIF orientation before cropping, render in sRGB, and flatten transparency onto white. Every export is re-encoded from pixels, so source metadata (EXIF, GPS, camera details, comments, colour profiles) never reaches the file. Frame Prep removes browser-generated EXIF from JPGs without re-encoding the pixels. Other output colour information may remain.
+
+Reloading clears the batch. Very large images can exceed mobile canvas memory limits.
+
+### What has been tested
+
+- **Chrome:** every feature in this README was tested in Google Chrome at three viewports: desktop (1,440 × 900), 1,180 × 820 landscape with touch, and phone (390 × 844, touch). The tests used the production build and inspected the downloaded files.
+- **Safari before presets:** WebP export (including the bundled encoder) was checked in Mac Safari and on an iPhone before the presets were added.
+- **Mac Safari with presets:** all three presets and single and ZIP downloads were checked with a local test fixture. The JPG fix was verified on an EXIF-rotated photo: upright pixels, no EXIF or GPS, and matching JPGs inside the ZIP. The local fixture loader bypassed the native file picker. A separate protected-preview check confirmed normal file selection and downloads in both Mac and iPhone Safari.
 
 ## Tests
 
@@ -44,7 +63,23 @@ npm run test:e2e
 npm run verify:exports
 ```
 
-The end-to-end checks need installed Google Chrome and generated fixtures. Fixture generation and export verification use Python 3 with Pillow. The tests exercise native and fallback encoding in Chrome; the export verifier checks the actual file format, dimensions, crop pixels, and ZIP contents.
+The end-to-end checks need installed Google Chrome and generated fixtures. Fixture generation and export verification use Python 3 with Pillow. `npm run test:e2e` builds the app for production and serves it on port 5299, then runs in Chrome at desktop, 1,180 px landscape, and phone sizes.
+
+The browser tests cover:
+- All three presets.
+- A release batch of 12 files. It includes an EXIF-rotated JPG with GPS data, a transparent PNG, duplicate names, a small source that needs enlarging for Reel Cover, a corrupt PNG, and a text file.
+- The enlargement prompt, by mouse and keyboard.
+- Layout: no sideways scrolling, no clipped or cut-off controls, visible focus on every keyboard stop, and touch-target size.
+- Native and fallback WebP encoding.
+- That originals are unchanged.
+
+The export verifier reads the actual downloaded files and ZIPs. It checks:
+- Format signature, dimensions, and byte size.
+- That crop pixels match the chosen crop.
+- Upright orientation and white flattening.
+- That no EXIF, GPS, or comment data remains.
+- Unique ZIP entries.
+- That the batch totals shown equal the real byte sums.
 
 ## Contributing
 

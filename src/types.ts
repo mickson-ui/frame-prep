@@ -14,12 +14,13 @@ export interface Item {
   height: number;
   bitmap?: ImageBitmap;
   crop: CropState;
+  /** Reel Cover's own 9:16 crop, so switching presets never overwrites `crop`. */
+  reelCrop: CropState;
+  /** The user explicitly agreed to enlarge this image's Reel Cover crop. Cleared when that crop changes. */
+  allowUpscale: boolean;
 }
 
-export interface ExportSettings {
-  maxWidth: number;
-  quality: number;
-}
+export type { ExportSettings } from './lib/presets';
 
 export type EncodeEntry =
   | { key: string; status: 'ok'; blob: Blob; url: string; encoder: EncoderKind }

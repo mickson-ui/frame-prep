@@ -102,12 +102,39 @@ export function panRange(crop: CropState, w: number, h: number) {
 export interface OutputSize {
   w: number;
   h: number;
-  /** 'source' means the crop is narrower than max width, so it's exported 1:1 (never upscaled). */
-  limitedBy: 'max-width' | 'source';
+  /**
+   * 'source': the crop is narrower than max width, so it's exported 1:1 (never upscaled).
+   * 'exact': a fixed output size (Reel Cover); see `upscale` for whether that enlarges.
+   */
+  limitedBy: 'max-width' | 'source' | 'exact';
+  /** For exact sizes: how much the crop is enlarged (>1), or null if it is only reduced. */
+  upscale?: number | null;
 }
 
 export function outputSize(rect: Rect, maxWidth: number): OutputSize {
   const mw = Math.max(1, Math.floor(maxWidth));
   if (rect.w <= mw) return { w: rect.w, h: rect.h, limitedBy: 'source' };
   return { w: mw, h: Math.max(1, Math.round((rect.h * mw) / rect.w)), limitedBy: 'max-width' };
+}
+
+/** Reel Cover's own crop: 9:16, filling the frame, centred. Kept separately from the image's regular crop. */
+export const REEL_CROP: CropState = { aspect: '9:16', zoom: 1, cx: 0.5, cy: 0.5 };
+
+/**
+ * The exact source area for a fixed-size output: the integer crop rect trimmed
+ * by under a pixel (fractional, centred) so its ratio is exactly outW:outH.
+ * Scaling it to outW×outH therefore never stretches.
+ */
+export function exactSourceRect(rect: Rect, outW: number, outH: number): Rect {
+  const r = outW / outH;
+  const w = Math.min(rect.w, rect.h * r);
+  const h = w / r;
+  return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2, w, h };
+}
+
+/** Fixed output size (Reel Cover). Reports enlargement instead of silently doing it. */
+export function exactOutput(rect: Rect, outW: number, outH: number): OutputSize {
+  const src = exactSourceRect(rect, outW, outH);
+  const factor = outW / src.w;
+  return { w: outW, h: outH, limitedBy: 'exact', upscale: factor > 1 + 1e-9 ? factor : null };
 }

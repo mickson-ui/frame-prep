@@ -8,7 +8,8 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement {
 }
 
 function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
-  const ctx = c.getContext('2d');
+  // Explicit sRGB: wide-gamut sources are converted on draw, and both encoders see sRGB pixels.
+  const ctx = c.getContext('2d', { colorSpace: 'srgb' });
   if (!ctx) throw new Error('Canvas 2D is not available in this browser.');
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -18,9 +19,17 @@ function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
 /**
  * Draw `rect` of `src` into a new outW×outH canvas. Large reductions are done in
  * halving steps, which keeps UI text in screenshots crisper than a single
- * bilinear pass. Transparency is preserved (canvases start fully transparent).
+ * bilinear pass. Transparency is preserved (canvases start fully transparent)
+ * unless `background` is given, in which case the result is flattened onto it
+ * (JPG has no alpha channel; without this, transparent areas turn black).
  */
-export function renderCrop(src: CanvasImageSource, rect: Rect, outW: number, outH: number): HTMLCanvasElement {
+export function renderCrop(
+  src: CanvasImageSource,
+  rect: Rect,
+  outW: number,
+  outH: number,
+  background?: string,
+): HTMLCanvasElement {
   let cur: CanvasImageSource = src;
   let sx = rect.x;
   let sy = rect.y;
@@ -38,7 +47,12 @@ export function renderCrop(src: CanvasImageSource, rect: Rect, outW: number, out
     sh = nh;
   }
   const out = makeCanvas(outW, outH);
-  ctx2d(out).drawImage(cur, sx, sy, sw, sh, 0, 0, outW, outH);
+  const ctx = ctx2d(out);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, outW, outH);
+  }
+  ctx.drawImage(cur, sx, sy, sw, sh, 0, 0, outW, outH);
   return out;
 }
 
@@ -50,7 +64,7 @@ export class WebPUnsupportedError extends Error {
 }
 
 export type EncoderKind = 'native' | 'wasm';
-export interface EncodedWebP {
+export interface Encoded {
   blob: Blob;
   encoder: EncoderKind;
 }
@@ -87,7 +101,7 @@ export function preferredEncoder(): EncoderKind {
  * encodes the very same canvas pixels at the same size and quality.
  * Rejects instead of ever returning a non-WebP blob.
  */
-export async function encodeWebP(canvas: HTMLCanvasElement, quality: number): Promise<EncodedWebP> {
+export async function encodeWebP(canvas: HTMLCanvasElement, quality: number): Promise<Encoded> {
   if (preferredEncoder() === 'native') {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
     if (!blob) {
@@ -123,6 +137,74 @@ export async function encodeWebP(canvas: HTMLCanvasElement, quality: number): Pr
   return { blob, encoder: 'wasm' };
 }
 
+export class EncodeFormatError extends Error {
+  constructor(format: string, got: string) {
+    super(`The browser's ${format} encoder returned ${got || 'an unknown format'}. Nothing was saved.`);
+    this.name = 'EncodeFormatError';
+  }
+}
+
+/**
+ * Some canvas encoders (including Safari) generate an EXIF APP1 header even
+ * with no source metadata. Remove it without touching colour profiles,
+ * JPEG tables, or the compressed image data.
+ */
+export async function stripJpegExif(blob: Blob): Promise<Blob> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new EncodeFormatError('JPG', 'an invalid JPEG header');
+  const exif = [0x45, 0x78, 0x69, 0x66, 0, 0];
+  const parts: Blob[] = [];
+  let keepFrom = 0;
+  let offset = 2;
+
+  while (offset < bytes.length) {
+    const start = offset;
+    if (bytes[offset++] !== 0xff) break;
+    while (bytes[offset] === 0xff) offset++;
+    const marker = bytes[offset++];
+    if (marker === 0xda || marker === 0xd9) {
+      // Canvas encoder metadata is in the headers before the first scan.
+      if (parts.length === 0) return blob;
+      parts.push(blob.slice(keepFrom));
+      return new Blob(parts, { type: blob.type });
+    }
+    const length = (bytes[offset] << 8) | bytes[offset + 1];
+    const end = offset + length;
+    if (length < 2 || end > bytes.length) break;
+    if (marker === 0xe1 && length >= exif.length + 2 && exif.every((b, i) => bytes[offset + 2 + i] === b)) {
+      parts.push(blob.slice(keepFrom, start));
+      keepFrom = end;
+    }
+    offset = end;
+  }
+  throw new EncodeFormatError('JPG', 'an invalid JPEG header');
+}
+
+/**
+ * Encode fresh canvas pixels as JPG, then remove any encoder-generated EXIF.
+ * Rejects instead of ever returning a non-JPEG blob.
+ */
+export async function encodeJPEG(canvas: HTMLCanvasElement, quality: number): Promise<Encoded> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+  if (!blob) throw new Error('The browser could not encode this image (it may exceed the canvas size limit).');
+  const head = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+  const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  if (blob.type !== 'image/jpeg' || !isJpeg) throw new EncodeFormatError('JPG', isJpeg ? blob.type : 'a file without a JPEG signature');
+  return { blob: await stripJpegExif(blob), encoder: 'native' };
+}
+
+export type Format = 'jpeg' | 'webp';
+export const JPEG_BACKGROUND = '#ffffff';
+
+/** Render + encode through one path. JPG is flattened onto white; WebP keeps alpha. */
+export function renderForFormat(src: CanvasImageSource, rect: Rect, outW: number, outH: number, format: Format) {
+  return renderCrop(src, rect, outW, outH, format === 'jpeg' ? JPEG_BACKGROUND : undefined);
+}
+
+export function encodeImage(canvas: HTMLCanvasElement, format: Format, quality: number): Promise<Encoded> {
+  return format === 'jpeg' ? encodeJPEG(canvas, quality) : encodeWebP(canvas, quality);
+}
+
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -138,4 +220,13 @@ export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/** Plain-language size change from real byte counts. */
+export function sizeChange(before: number, after: number): { text: string; bigger: boolean } {
+  if (before <= 0) return { text: '', bigger: false };
+  const pct = ((after - before) / before) * 100;
+  if (after > before) return { text: pct < 1 ? '<1% bigger' : `${Math.round(pct)}% bigger`, bigger: true };
+  if (after === before) return { text: 'same size', bigger: false };
+  return { text: -pct < 1 ? '<1% smaller' : `${Math.round(-pct)}% smaller`, bigger: false };
 }

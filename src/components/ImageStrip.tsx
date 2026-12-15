@@ -1,12 +1,18 @@
 import { ASPECTS } from '../lib/crop';
-import { formatBytes } from '../lib/render';
+import { formatBytes, sizeChange } from '../lib/render';
 import type { Item } from '../types';
 
 export interface StripInfo {
   crop?: string;
   out?: string;
   size?: string;
+  /** Real encoded bytes, for the size change against the original file. */
+  bytes?: number;
   encodeError?: boolean;
+  /** Overrides the aspect label (e.g. "Reel"). */
+  label?: string;
+  /** Enlargement factor, when the export is bigger than the crop. */
+  upscale?: number | null;
 }
 
 interface Props {
@@ -38,7 +44,8 @@ export function ImageStrip({ items, activeId, info, onSelect, onRemove, onAdd }:
           {items.map((it, idx) => {
             const active = it.id === activeId;
             const inf = info[it.id] ?? {};
-            const aspect = ASPECTS.find((a) => a.id === it.crop.aspect)?.label;
+            const aspect = inf.label ?? ASPECTS.find((a) => a.id === it.crop.aspect)?.label;
+            const change = inf.bytes != null ? sizeChange(it.bytes, inf.bytes) : null;
             return (
               <li
                 key={it.id}
@@ -72,15 +79,23 @@ export function ImageStrip({ items, activeId, info, onSelect, onRemove, onAdd }:
                     {it.status === 'ready' && (
                       <>
                         <span className="mono small muted">
-                          {it.width} × {it.height}
+                          {it.width} × {it.height} · {formatBytes(it.bytes)}
                         </span>
                         <span className="mono small">
                           {aspect}
                           {inf.out ? ` → ${inf.out}` : ''}
                         </span>
-                        <span className={`mono small ${inf.encodeError ? 'error-text' : 'muted'}`}>
+                        <span className={`mono small ${inf.encodeError ? 'error-text' : 'muted'}`} data-testid="strip-size">
                           {inf.encodeError ? 'Encode failed' : (inf.size ?? 'Encoding…')}
+                          {change && (
+                            <span className={change.bigger ? ' warn-text' : ''}> · {change.text}</span>
+                          )}
                         </span>
+                        {inf.upscale ? (
+                          <span className="small warn-text" data-testid="strip-upscale">
+                            Enlarged {inf.upscale.toFixed(2)}×
+                          </span>
+                        ) : null}
                       </>
                     )}
                     {it.status === 'loading' && <span className="small muted">Reading…</span>}

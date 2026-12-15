@@ -20,22 +20,23 @@ export function aspectTag(aspect: Aspect): string {
 export interface NameInput {
   id: string;
   name: string;
-  aspect: Aspect;
+  /** Aspect tag (16x9, original…) or 'reel'. */
+  tag: string;
   w: number;
   h: number;
 }
 
 /**
- * Descriptive, collision-free names: `<name>_<aspect>_<w>x<h>.webp`.
+ * Descriptive, collision-free names: `<name>_<aspect|reel>_<w>x<h>.<ext>`.
  * Clashes (e.g. two "Screen.png" files) get -2, -3… on the base name, in batch
  * order, so single downloads and ZIP entries always use the same name.
  */
-export function buildExportNames(inputs: NameInput[]): Map<string, string> {
+export function buildExportNames(inputs: NameInput[], ext: string): Map<string, string> {
   const used = new Set<string>();
   const out = new Map<string, string>();
   for (const it of inputs) {
     const base = slugify(it.name);
-    const suffix = `_${aspectTag(it.aspect)}_${it.w}x${it.h}.webp`;
+    const suffix = `_${it.tag}_${it.w}x${it.h}.${ext}`;
     let candidate = base + suffix;
     for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = `${base}-${n}${suffix}`;
     used.add(candidate.toLowerCase());
@@ -44,7 +45,7 @@ export function buildExportNames(inputs: NameInput[]): Map<string, string> {
   return out;
 }
 
-export function zipName(count: number, date = new Date()): string {
+export function zipName(count: number, preset: string, date = new Date()): string {
   const d = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  return `frame-prep_${count}-image${count === 1 ? '' : 's'}_${d}.zip`;
+  return `frame-prep_${slugify(preset)}_${count}-image${count === 1 ? '' : 's'}_${d}.zip`;
 }

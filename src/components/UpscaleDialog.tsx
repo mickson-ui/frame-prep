@@ -1,0 +1,111 @@
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { Rect } from '../lib/crop';
+
+export interface ConsentImage {
+  id: string;
+  name: string;
+  rect: Rect;
+  factor: number;
+}
+
+export type ConsentRequest =
+  | { kind: 'one'; images: [ConsentImage] }
+  | { kind: 'zip'; images: ConsentImage[]; others: number };
+
+interface Props {
+  request: ConsentRequest;
+  target: { w: number; h: number };
+  onResolve: (choice: 'enlarge' | 'skip' | 'choose' | 'cancel') => void;
+}
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+
+/**
+ * Explicit opt-in before any Reel Cover export that would enlarge a crop.
+ * Nothing is saved unless "Enlarge…" is chosen. Opens with focus on Cancel, so
+ * Enter alone never approves; Esc cancels; Tab stays inside the dialog.
+ */
+export function UpscaleDialog({ request, target, onResolve }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    // showModal() focuses the first button (Enlarge); move to the safe default.
+    cancelRef.current?.focus();
+  }, []);
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDialogElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onResolve('cancel');
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || !ref.current?.contains(at))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (at === last || !ref.current?.contains(at))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+  const n = request.images.length;
+  const one = request.kind === 'one';
+  const title = one ? `Enlarge ${request.images[0].name}?` : `${n} image${n === 1 ? '' : 's'} would be enlarged`;
+
+  return (
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby="upscale-title"
+      data-testid="upscale-dialog"
+      onKeyDown={onKeyDown}
+      onCancel={(e) => {
+        e.preventDefault();
+        onResolve('cancel');
+      }}
+    >
+      <h2 id="upscale-title" className="dialog-title">
+        {title}
+      </h2>
+      <p>
+        Reel Cover is exactly {fmt(target.w)} × {fmt(target.h)} px. {one ? 'This crop is' : 'These crops are'} smaller, so
+        Frame Prep would have to enlarge {one ? 'it' : 'them'}. Enlarged images look soft.
+      </p>
+      <ul className="dialog-list" data-testid="upscale-list">
+        {request.images.map((im) => (
+          <li key={im.id}>
+            <span className="dialog-name">{im.name}</span>
+            <span className="mono small">
+              {fmt(im.rect.w)} × {fmt(im.rect.h)} → {fmt(target.w)} × {fmt(target.h)} · {im.factor.toFixed(2)}× larger
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="dialog-actions">
+        <button type="button" className="btn btn-primary" onClick={() => onResolve('enlarge')} data-testid="upscale-enlarge">
+          {one ? 'Enlarge and download' : `Enlarge ${n === 1 ? 'it' : `all ${n}`} and download ZIP`}
+        </button>
+        {!one && request.others > 0 && (
+          <button type="button" className="btn" onClick={() => onResolve('skip')} data-testid="upscale-skip">
+            Leave {n === 1 ? 'it' : 'them'} out ({request.others} other{request.others === 1 ? '' : 's'} in ZIP)
+          </button>
+        )}
+        {one && (
+          <button type="button" className="btn" onClick={() => onResolve('choose')} data-testid="upscale-choose">
+            Choose another image
+          </button>
+        )}
+        <button type="button" className="btn" ref={cancelRef} onClick={() => onResolve('cancel')} data-testid="upscale-cancel">
+          Cancel
+        </button>
+      </div>
+    </dialog>
+  );
+}
