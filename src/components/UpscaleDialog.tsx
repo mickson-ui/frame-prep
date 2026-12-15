@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Rect } from '../lib/crop';
 
 export interface ConsentImage {
@@ -22,14 +22,39 @@ const fmt = (n: number) => n.toLocaleString('en-US');
 
 /**
  * Explicit opt-in before any Reel Cover export that would enlarge a crop.
- * Nothing is saved unless "Enlarge…" is chosen. Esc / Cancel saves nothing.
+ * Nothing is saved unless "Enlarge…" is chosen. Opens with focus on Cancel, so
+ * Enter alone never approves; Esc cancels; Tab stays inside the dialog.
  */
 export function UpscaleDialog({ request, target, onResolve }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    // showModal() focuses the first button (Enlarge); move to the safe default.
+    cancelRef.current?.focus();
   }, []);
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDialogElement>) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onResolve('cancel');
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || !ref.current?.contains(at))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (at === last || !ref.current?.contains(at))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
   const n = request.images.length;
   const one = request.kind === 'one';
   const title = one ? `Enlarge ${request.images[0].name}?` : `${n} image${n === 1 ? '' : 's'} would be enlarged`;
@@ -40,6 +65,7 @@ export function UpscaleDialog({ request, target, onResolve }: Props) {
       className="dialog"
       aria-labelledby="upscale-title"
       data-testid="upscale-dialog"
+      onKeyDown={onKeyDown}
       onCancel={(e) => {
         e.preventDefault();
         onResolve('cancel');
@@ -76,7 +102,7 @@ export function UpscaleDialog({ request, target, onResolve }: Props) {
             Choose another image
           </button>
         )}
-        <button type="button" className="btn" onClick={() => onResolve('cancel')} data-testid="upscale-cancel">
+        <button type="button" className="btn" ref={cancelRef} onClick={() => onResolve('cancel')} data-testid="upscale-cancel">
           Cancel
         </button>
       </div>

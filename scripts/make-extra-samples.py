@@ -29,3 +29,8 @@ with Image.open(d / "portrait-mobile.png") as im:
     }
     stored.save(d / "rotated-exif6.jpg", quality=90, exif=exif, comment=b"SECRET-COMMENT")
     print(f"rotated-exif6.jpg  stored {stored.size[0]}x{stored.size[1]}, Orientation=6, GPS")
+
+# Small 800 px source: too small for Reel Cover without enlarging (9:16 crop is 338 × 600).
+with Image.open(d / "wide-dashboard.png") as im:
+    im.convert("RGB").resize((800, 600)).save(d / "small-800.jpg", quality=88)
+    print("small-800.jpg  800x600")

@@ -14,6 +14,11 @@ export default defineConfig({
       use: { channel: 'chrome', viewport: { width: 1440, height: 900 } },
     },
     {
+      // iPad-class landscape: 1,180 × 820, touch.
+      name: 'tablet-landscape-chrome',
+      use: { channel: 'chrome', viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true },
+    },
+    {
       name: 'phone-chrome',
       use: { channel: 'chrome', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
     },

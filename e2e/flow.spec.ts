@@ -302,7 +302,7 @@ test('layout: workspace order and no horizontal overflow', async ({ page }, info
     // Strip left, canvas centre, settings right.
     expect(strip.x).toBeLessThan(stage.x);
     expect(stage.x + stage.width).toBeLessThanOrEqual(crop.x);
-    expect(stage.width).toBeGreaterThan(800);
+    expect(stage.width).toBeGreaterThan(page.viewportSize()!.width * 0.5); // 920 px at 1,440; 620 px at 1,180
   }
   await page.screenshot({ path: join('test-output', info.project.name, 'layout-full.png'), fullPage: true });
 });

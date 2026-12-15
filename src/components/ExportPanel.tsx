@@ -226,7 +226,9 @@ export function ExportPanel(p: Props) {
       <button
         type="button"
         className="btn btn-block"
-        disabled={!allEncoded || p.busy}
+        // Not disabled while busy, so focus can return here after the prompt; clicks are ignored meanwhile.
+        disabled={!allEncoded}
+        aria-disabled={p.busy || undefined}
         onClick={p.onDownloadZip}
         data-testid="download-zip"
       >

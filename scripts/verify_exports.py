@@ -155,6 +155,16 @@ for proj in sorted(p for p in root.iterdir() if (p / "manifest.json").exists()):
         seen = {}
         for it in m["items"]:  # manifest order == batch order (needed for duplicates)
             verify(z.read(it["filename"]), "zip " + it["filename"], it, m["samples"], seen)
+        if "batchExport" in m:
+            zbytes = sum(z.getinfo(n).file_size for n in zn)
+            check(zbytes == m["batchExport"], f"batch total shown {m['batchExport']} B == sum of ZIP entries {zbytes} B")
+            seen_src = {}
+            src_bytes = 0
+            for it in m["items"]:
+                i = seen_src.setdefault(it["source"], 0)
+                seen_src[it["source"]] += 1
+                src_bytes += source_path(m["samples"], it["source"], i).stat().st_size
+            check(src_bytes == m["batchOriginal"], f"originals total shown {m['batchOriginal']} B == source files {src_bytes} B")
 
 # Native encoder vs bundled fallback: same crop, same size, same quality setting,
 # so the decoded pixels should be nearly identical.

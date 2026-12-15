@@ -318,6 +318,7 @@ export default function App() {
   };
 
   const buildZip = async (skip: Set<string>) => {
+    if (zipBusy) return;
     setZipBusy(true);
     setZipError(null);
     try {
@@ -338,6 +339,7 @@ export default function App() {
   };
 
   const downloadZip = () => {
+    if (zipBusy) return;
     const pending = jobs.filter((j) => needsConsent(j) && entryFor(j)?.status === 'ok');
     if (pending.length) {
       setConsent({
@@ -354,6 +356,11 @@ export default function App() {
     const req = consent;
     setConsent(null);
     if (!req) return;
+    // Return focus to the button that opened the prompt (except "Choose another image", which moves to the list).
+    if (choice !== 'choose') {
+      const opener = req.kind === 'one' ? 'download-one' : 'download-zip';
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid=${opener}]`)?.focus());
+    }
     const ids = req.images.map((i) => i.id);
     if (choice === 'enlarge') {
       setAllowUpscale(ids, true);

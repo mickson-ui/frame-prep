@@ -18,7 +18,9 @@
 
    For each image, the panel shows original and exported dimensions and real file sizes, and says when a file got bigger. Batch totals show the bytes saved or added. Images that fail to encode are listed by name and left out. Download one file or the whole batch as a ZIP. Frame Prep gives duplicate filenames distinct names, and file extensions always match the real format.
 
-**Keyboard:** Focus the crop canvas. Use the arrow keys to move the crop, Shift for larger steps, `+` and `-` to zoom, or `0` to reset position and zoom.
+**Keyboard:** Focus the crop canvas. Use the arrow keys to move the crop, Shift for larger steps, `+` and `-` to zoom, or `0` to reset position and zoom. The enlargement prompt opens with focus on **Cancel**, so pressing Enter never approves it. Esc also cancels, Tab stays inside the prompt, and closing it returns focus to the download button you used.
+
+**Touch:** On phones and tablets every control is at least 44 × 44 px.
 
 ## Run locally
 
@@ -44,7 +46,13 @@ Frame Prep uses React, TypeScript, Vite, and Canvas. Image decoding, cropping, e
 
 JPG exports respect the photo's EXIF orientation before cropping, render in sRGB, and flatten transparency onto white. Every export is re-encoded from pixels, so source metadata (EXIF, GPS, camera details, comments, colour profiles) never reaches the file. Browsers may tag the output as sRGB.
 
-WebP exports were verified in desktop Chrome and Mac Safari. The hosted preview was also tested on an iPhone in Safari. JPG export has so far been verified in Chrome only. Reloading clears the batch. Very large images can exceed mobile canvas memory limits.
+Reloading clears the batch. Very large images can exceed mobile canvas memory limits.
+
+### What has been tested
+
+- **Chrome:** every feature in this README was tested in Google Chrome at three viewports: desktop (1,440 × 900), 1,180 × 820 landscape with touch, and phone (390 × 844, touch). The tests used the production build and inspected the downloaded files.
+- **Safari before presets:** WebP export (including the bundled encoder) was checked in Mac Safari and on an iPhone before the presets were added.
+- **Safari with presets:** JPG export, Reel Cover, and the enlargement prompt have **not yet been tested in Safari** on a Mac or iPhone. Chrome made to imitate Safari's canvas is not a substitute.
 
 ## Tests
 
@@ -55,7 +63,23 @@ npm run test:e2e
 npm run verify:exports
 ```
 
-The end-to-end checks need installed Google Chrome and generated fixtures. Fixture generation and export verification use Python 3 with Pillow. The tests exercise all three presets, Reel Cover's enlargement prompt, and native and fallback WebP encoding in Chrome. The export verifier checks the actual downloaded files and ZIP contents: format signature, dimensions, byte size, crop pixels, upright orientation, white flattening, and absence of EXIF and GPS data.
+The end-to-end checks need installed Google Chrome and generated fixtures. Fixture generation and export verification use Python 3 with Pillow. `npm run test:e2e` builds the app for production and serves it on port 5299, then runs in Chrome at desktop, 1,180 px landscape, and phone sizes.
+
+The browser tests cover:
+- All three presets.
+- A release batch of 12 files. It includes an EXIF-rotated JPG with GPS data, a transparent PNG, duplicate names, a small source that needs enlarging for Reel Cover, a corrupt PNG, and a text file.
+- The enlargement prompt, by mouse and keyboard.
+- Layout: no sideways scrolling, no clipped or cut-off controls, visible focus on every keyboard stop, and touch-target size.
+- Native and fallback WebP encoding.
+- That originals are unchanged.
+
+The export verifier reads the actual downloaded files and ZIPs. It checks:
+- Format signature, dimensions, and byte size.
+- That crop pixels match the chosen crop.
+- Upright orientation and white flattening.
+- That no EXIF, GPS, or comment data remains.
+- Unique ZIP entries.
+- That the batch totals shown equal the real byte sums.
 
 ## Contributing
 

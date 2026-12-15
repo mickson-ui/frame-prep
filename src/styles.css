@@ -353,7 +353,7 @@ input[type='range']:disabled { opacity: 0.4; }
   .strip { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   .strip-head { position: static; }
   .strip-list { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 10px; scroll-snap-type: x proximity; }
-  .strip-item { flex: none; width: 210px; scroll-snap-align: start; }
+  .strip-item { flex: none; width: 236px; scroll-snap-align: start; }
   .segmented label, .segmented button { padding: 9px 4px; }
   .strip-remove { width: 32px; height: 32px; top: 2px; right: 2px; }
   input[type='range'] { height: 32px; }
@@ -402,3 +402,20 @@ input[type='range']:disabled { opacity: 0.4; }
 .dialog-list li { display: grid; gap: 1px; padding: 6px 8px; background: var(--bg); border-radius: 4px; }
 .dialog-name { font-weight: 600; overflow-wrap: anywhere; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+/* Touch screens (phones, iPads): every control is at least 44 × 44 px. */
+@media (pointer: coarse) {
+  .btn, .chip, .input, .preset, .segmented label, .segmented button { min-height: 44px; }
+  .btn-small { padding: 0 14px; }
+  .chip { display: inline-flex; align-items: center; padding: 0 14px; }
+  .segmented label, .segmented button { display: flex; align-items: center; justify-content: center; }
+  .segmented-tabs button { padding: 0 12px; white-space: nowrap; }
+  .strip-remove { width: 44px; height: 44px; top: 0; right: 0; }
+  /* The remove button only overlaps the filename line; details below use the full width. */
+  .strip-select { padding-right: 8px; }
+  .strip-name { margin-right: 34px; }
+  input[type='range'] { height: 44px; }
+  .check { min-height: 44px; }
+  .check input { width: 22px; height: 22px; }
+  .link-btn { display: inline-flex; align-items: center; min-height: 44px; }
+}
