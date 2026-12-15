@@ -1,12 +1,14 @@
-import { ASPECTS, DEFAULT_CROP, maxZoom, normalizeCrop, panRange, type Aspect, type CropState } from '../lib/crop';
+import { ASPECTS, DEFAULT_CROP, maxZoom, normalizeCrop, panRange, REEL_CROP, type Aspect, type CropState } from '../lib/crop';
 import type { Item } from '../types';
 
 interface Props {
   item: Item | null;
   onChange: (crop: CropState) => void;
+  /** Reel Cover: aspect is locked to 9:16 and the crop always fills the frame. */
+  reel?: boolean;
 }
 
-export function CropControls({ item, onChange }: Props) {
+export function CropControls({ item, onChange, reel = false }: Props) {
   const ready = item?.status === 'ready';
   const crop = item?.crop ?? DEFAULT_CROP;
   const w = item?.width || 1;
@@ -21,8 +23,14 @@ export function CropControls({ item, onChange }: Props) {
   return (
     <section className="panel-section" aria-labelledby="crop-title">
       <h2 className="section-title" id="crop-title">
-        Crop
+        {reel ? 'Reel Cover crop' : 'Crop'}
       </h2>
+      {reel ? (
+        <p className="small muted reel-note" data-testid="reel-note">
+          9:16, filling 1,080 × 1,920 without stretching. Drag the frame or use the sliders to move the focal point. This
+          crop is separate: your other crops are kept.
+        </p>
+      ) : (
       <fieldset className="aspect-group" disabled={!ready}>
         <legend className="label">Aspect ratio</legend>
         <div className="segmented" role="radiogroup" aria-label="Aspect ratio">
@@ -40,6 +48,7 @@ export function CropControls({ item, onChange }: Props) {
           ))}
         </div>
       </fieldset>
+      )}
 
       <div className="field">
         <label className="label" htmlFor="zoom">
@@ -62,7 +71,7 @@ export function CropControls({ item, onChange }: Props) {
       <div className="field-row">
         <div className="field">
           <label className="label" htmlFor="pos-x">
-            Horizontal
+            {reel ? 'Focal point ↔' : 'Horizontal'}
           </label>
           <input
             id="pos-x"
@@ -77,7 +86,7 @@ export function CropControls({ item, onChange }: Props) {
         </div>
         <div className="field">
           <label className="label" htmlFor="pos-y">
-            Vertical
+            {reel ? 'Focal point ↕' : 'Vertical'}
           </label>
           <input
             id="pos-y"
@@ -92,7 +101,7 @@ export function CropControls({ item, onChange }: Props) {
         </div>
       </div>
 
-      <button type="button" className="btn btn-block" disabled={!ready} onClick={() => set(DEFAULT_CROP)}>
+      <button type="button" className="btn btn-block" disabled={!ready} onClick={() => set(reel ? REEL_CROP : DEFAULT_CROP)}>
         Reset crop
       </button>
     </section>

@@ -81,7 +81,10 @@ def verify(data: bytes, label: str, it: dict, samples: str, seen_names: dict):
     check(list(im.size) == it["out"], f"{label}: size {im.size} == UI {it['out']}")
     check(len(data) == it["bytes"], f"{label}: {len(data)} bytes == UI {it['bytes']}")
     x, y, w, h = it["crop"]
-    check(im.size[0] <= w and im.size[1] <= h, f"{label}: not upscaled (crop {w}x{h})")
+    if it.get("upscale"):
+        check(im.size[0] > w, f"{label}: enlarged from crop {w}x{h} only with consent (Reel Cover)")
+    else:
+        check(im.size[0] <= w and im.size[1] <= h, f"{label}: not upscaled (crop {w}x{h})")
     # No source metadata in either format: no EXIF/GPS/comment, no marker strings anywhere in the bytes.
     leaks = [m.decode("latin1") for m in LEAK_MARKERS if m in data]
     check(not im.getexif() and not leaks, f"{label}: no EXIF/GPS/comment (exif tags {len(im.getexif())}, leaks {leaks})")

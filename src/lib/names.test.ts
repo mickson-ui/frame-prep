@@ -10,10 +10,10 @@ describe('names', () => {
   });
   it('de-duplicates collisions case-insensitively', () => {
     const m = buildExportNames([
-      { id: 'a', name: 'screen.png', aspect: '16:9', w: 1600, h: 900 },
-      { id: 'b', name: 'Screen.png', aspect: '16:9', w: 1600, h: 900 },
-      { id: 'c', name: 'screen.jpg', aspect: '16:9', w: 1600, h: 900 },
-      { id: 'd', name: 'screen.png', aspect: '1:1', w: 900, h: 900 },
+      { id: 'a', name: 'screen.png', tag: '16x9', w: 1600, h: 900 },
+      { id: 'b', name: 'Screen.png', tag: '16x9', w: 1600, h: 900 },
+      { id: 'c', name: 'screen.jpg', tag: '16x9', w: 1600, h: 900 },
+      { id: 'd', name: 'screen.png', tag: '1x1', w: 900, h: 900 },
     ], 'webp');
     expect([...m.values()]).toEqual([
       'screen_16x9_1600x900.webp',
@@ -24,8 +24,8 @@ describe('names', () => {
   });
   it('uses the export format extension', () => {
     const m = buildExportNames([
-      { id: 'a', name: 'Cart.png', aspect: 'original', w: 750, h: 1624 },
-      { id: 'b', name: 'cart.webp', aspect: 'original', w: 750, h: 1624 },
+      { id: 'a', name: 'Cart.png', tag: 'original', w: 750, h: 1624 },
+      { id: 'b', name: 'cart.webp', tag: 'original', w: 750, h: 1624 },
     ], 'jpg');
     expect([...m.values()]).toEqual(['cart_original_750x1624.jpg', 'cart-2_original_750x1624.jpg']);
   });

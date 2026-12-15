@@ -4,11 +4,13 @@ import { CropStage } from './components/CropStage';
 import { ExportPanel } from './components/ExportPanel';
 import { ImageStrip, type StripInfo } from './components/ImageStrip';
 import { PreviewStage } from './components/PreviewStage';
-import { cropRect, DEFAULT_CROP, outputSize, type CropState, type OutputSize, type Rect } from './lib/crop';
+import { cropRect, DEFAULT_CROP, exactOutput, exactSourceRect, outputSize, REEL_CROP, type CropState, type OutputSize, type Rect } from './lib/crop';
 import { ACCEPT_ATTR, decodeFile } from './lib/load';
 import { buildExportNames, zipName } from './lib/names';
 import { WebPUnsupportedError, downloadBlob, encodeImage, formatBytes, renderForFormat } from './lib/render';
-import { DEFAULT_PRESET, FORMATS, applyPreset, presetById } from './lib/presets';
+import { DEFAULT_PRESET, FORMATS, REEL, applyPreset, presetById } from './lib/presets';
+import { aspectTag } from './lib/names';
+import { UpscaleDialog, type ConsentRequest } from './components/UpscaleDialog';
 import { createZip } from './lib/zip';
 import { PREVIEW_LAYOUTS, type PreviewMode } from './lib/display';
 import type { EncodeEntry, ExportSettings, Item, ViewMode } from './types';
@@ -18,9 +20,27 @@ const uid = () => `img-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 
 interface Job {
   id: string;
+  /** Integer crop rect in source pixels (what the editor shows). */
   rect: Rect;
+  /** Area actually drawn: equals `rect`, or for Reel Cover the exact-9:16 trim of it. */
+  src: Rect;
   out: OutputSize;
   key: string;
+  /** Filename tag: the aspect (16x9…) or 'reel'. */
+  tag: string;
+  /** Enlargement factor when the output is bigger than the crop (Reel Cover only). */
+  upscale: number | null;
+}
+
+export interface BatchSummary {
+  ready: number;
+  encoded: number;
+  failed: number;
+  totalBytes: number;
+  originalBytes: number;
+  bigger: string[];
+  failures: { name: string; message: string }[];
+  needsConsent: number;
 }
 
 const VIEWS: { id: ViewMode; label: string }[] = [
@@ -71,6 +91,8 @@ export default function App() {
       width: 0,
       height: 0,
       crop: { ...DEFAULT_CROP },
+      reelCrop: { ...REEL_CROP },
+      allowUpscale: false,
     }));
     setItems((prev) => [...prev, ...fresh]);
     setActiveId((prev) => prev ?? fresh[0].id);
@@ -109,8 +131,20 @@ export default function App() {
     [activeId],
   );
 
-  const setCrop = useCallback((id: string, crop: CropState) => {
-    setItems((prev) => prev.map((p) => (p.id === id ? { ...p, crop } : p)));
+  const reelMode = settings.preset === 'reel';
+  const cropFor = (i: Item) => (reelMode ? i.reelCrop : i.crop);
+  // In Reel Cover mode the editor works on the separate reelCrop, so the regular crop is never touched.
+  // Changing a Reel crop withdraws any earlier consent to enlarge it.
+  const setCrop = useCallback(
+    (id: string, crop: CropState) => {
+      setItems((prev) =>
+        prev.map((p) => (p.id !== id ? p : reelMode ? { ...p, reelCrop: crop, allowUpscale: false } : { ...p, crop })),
+      );
+    },
+    [reelMode],
+  );
+  const setAllowUpscale = useCallback((ids: string[], allow: boolean) => {
+    setItems((prev) => prev.map((p) => (ids.includes(p.id) ? { ...p, allowUpscale: allow } : p)));
   }, []);
 
   // Drop anywhere in the window.
@@ -154,11 +188,20 @@ export default function App() {
     () =>
       items
         .filter((i) => i.status === 'ready')
-        .map((i) => {
+        .map((i): Job => {
+          const tail = `|q${settings.quality.toFixed(2)}|${settings.format}`;
+          if (settings.preset === 'reel') {
+            const rect = cropRect(i.reelCrop, i.width, i.height);
+            const { w, h } = REEL.exact!;
+            const src = exactSourceRect(rect, w, h);
+            const out = exactOutput(rect, w, h);
+            const key = `reel|${src.x.toFixed(3)},${src.y.toFixed(3)},${src.w.toFixed(3)},${src.h.toFixed(3)}|${w}x${h}${tail}`;
+            return { id: i.id, rect, src, out, key, tag: 'reel', upscale: out.upscale ?? null };
+          }
           const rect = cropRect(i.crop, i.width, i.height);
           const out = outputSize(rect, settings.maxWidth);
-          const key = `${rect.x},${rect.y},${rect.w},${rect.h}|${out.w}x${out.h}|q${settings.quality.toFixed(2)}|${settings.format}`;
-          return { id: i.id, rect, out, key };
+          const key = `${rect.x},${rect.y},${rect.w},${rect.h}|${out.w}x${out.h}${tail}`;
+          return { id: i.id, rect, src: rect, out, key, tag: aspectTag(i.crop.aspect), upscale: null };
         }),
     [items, settings],
   );
@@ -170,7 +213,7 @@ export default function App() {
           .filter((i) => i.status === 'ready')
           .map((i) => {
             const j = jobs.find((x) => x.id === i.id)!;
-            return { id: i.id, name: i.name, aspect: i.crop.aspect, w: j.out.w, h: j.out.h };
+            return { id: i.id, name: i.name, tag: j.tag, w: j.out.w, h: j.out.h };
           }),
         FORMATS[settings.format].ext,
       ),
@@ -190,7 +233,7 @@ export default function App() {
         const item = itemsRef.current.find((i) => i.id === job.id);
         if (!item?.bitmap) continue;
         try {
-          const canvas = renderForFormat(item.bitmap, job.rect, job.out.w, job.out.h, settings.format);
+          const canvas = renderForFormat(item.bitmap, job.src, job.out.w, job.out.h, settings.format);
           const { blob, encoder } = await encodeImage(canvas, settings.format, settings.quality);
           canvas.width = canvas.height = 0;
           if (!itemsRef.current.some((i) => i.id === job.id)) continue;
@@ -223,20 +266,25 @@ export default function App() {
   const activeJob = jobs.find((j) => j.id === activeId);
   const activeEntry = entryFor(activeJob);
 
-  const batch = useMemo(() => {
-    let enc = 0;
-    let failed = 0;
-    let total = 0;
+  const batch: BatchSummary = useMemo(() => {
+    const b: BatchSummary = { ready: jobs.length, encoded: 0, failed: 0, totalBytes: 0, originalBytes: 0, bigger: [], failures: [], needsConsent: 0 };
     for (const j of jobs) {
+      const it = items.find((i) => i.id === j.id)!;
+      if (j.upscale && !it.allowUpscale) b.needsConsent++;
       const e = encoded[j.id];
       if (!e || e.key !== j.key) continue;
       if (e.status === 'ok') {
-        enc++;
-        total += e.blob.size;
-      } else failed++;
+        b.encoded++;
+        b.totalBytes += e.blob.size;
+        b.originalBytes += it.bytes;
+        if (e.blob.size > it.bytes) b.bigger.push(it.name);
+      } else {
+        b.failed++;
+        b.failures.push({ name: it.name, message: e.message });
+      }
     }
-    return { ready: jobs.length, encoded: enc, failed, totalBytes: total };
-  }, [jobs, encoded]);
+    return b;
+  }, [jobs, encoded, items]);
 
   const stripInfo: Record<string, StripInfo> = {};
   for (const j of jobs) {
@@ -245,21 +293,37 @@ export default function App() {
       crop: `${j.rect.x},${j.rect.y},${j.rect.w},${j.rect.h}`,
       out: `${j.out.w}×${j.out.h}`,
       size: e?.status === 'ok' ? formatBytes(e.blob.size) : undefined,
+      bytes: e?.status === 'ok' ? e.blob.size : undefined,
       encodeError: e?.status === 'error',
+      label: j.tag === 'reel' ? 'Reel' : undefined,
+      upscale: j.upscale,
     };
   }
 
-  const downloadOne = () => {
-    if (!activeJob || activeEntry?.status !== 'ok') return;
-    downloadBlob(activeEntry.blob, names.get(activeJob.id)!);
+  const [consent, setConsent] = useState<ConsentRequest | null>(null);
+  const needsConsent = (j: Job) => !!j.upscale && !items.find((i) => i.id === j.id)?.allowUpscale;
+
+  const saveOne = (job: Job) => {
+    const e = entryFor(job);
+    if (e?.status === 'ok') downloadBlob(e.blob, names.get(job.id)!);
   };
 
-  const downloadZip = async () => {
+  const downloadOne = () => {
+    if (!activeJob || activeEntry?.status !== 'ok') return;
+    if (needsConsent(activeJob)) {
+      setConsent({ kind: 'one', images: [{ id: activeJob.id, name: active!.name, rect: activeJob.rect, factor: activeJob.upscale! }] });
+      return;
+    }
+    saveOne(activeJob);
+  };
+
+  const buildZip = async (skip: Set<string>) => {
     setZipBusy(true);
     setZipError(null);
     try {
       const entries = [];
       for (const j of jobs) {
+        if (skip.has(j.id)) continue;
         const e = entryFor(j);
         if (e?.status !== 'ok') continue;
         entries.push({ name: names.get(j.id)!, data: new Uint8Array(await e.blob.arrayBuffer()) });
@@ -273,6 +337,40 @@ export default function App() {
     }
   };
 
+  const downloadZip = () => {
+    const pending = jobs.filter((j) => needsConsent(j) && entryFor(j)?.status === 'ok');
+    if (pending.length) {
+      setConsent({
+        kind: 'zip',
+        images: pending.map((j) => ({ id: j.id, name: items.find((i) => i.id === j.id)!.name, rect: j.rect, factor: j.upscale! })),
+        others: batch.encoded - pending.length,
+      });
+      return;
+    }
+    void buildZip(new Set());
+  };
+
+  const resolveConsent = (choice: 'enlarge' | 'skip' | 'choose' | 'cancel') => {
+    const req = consent;
+    setConsent(null);
+    if (!req) return;
+    const ids = req.images.map((i) => i.id);
+    if (choice === 'enlarge') {
+      setAllowUpscale(ids, true);
+      if (req.kind === 'one') saveOne(jobs.find((j) => j.id === ids[0])!);
+      else void buildZip(new Set());
+    } else if (choice === 'skip' && req.kind === 'zip') {
+      void buildZip(new Set(ids));
+    } else if (choice === 'choose') {
+      // Pick a different image: go to the first one that needs no enlarging, else just the list.
+      const alt = jobs.find((j) => !j.upscale && j.id !== ids[0]);
+      if (alt) setActiveId(alt.id);
+      requestAnimationFrame(() =>
+        (document.querySelector<HTMLElement>('.strip-item.is-active .strip-select') ?? document.querySelector<HTMLElement>('.strip-select'))?.focus(),
+      );
+    }
+  };
+
   // ---------- Render ----------
   const openPicker = () => fileInput.current?.click();
 
@@ -281,8 +379,8 @@ export default function App() {
     stageBody = (
       <div className="dropzone">
         <div className="dropzone-inner">
-          <p className="dropzone-title">Drop Figma screenshots here</p>
-          <p className="muted">PNG, JPG or WebP · several at once is fine</p>
+          <p className="dropzone-title">Drop images here</p>
+          <p className="muted">Screenshots, photos or covers · PNG, JPG or WebP · several at once is fine</p>
           <button type="button" className="btn btn-primary" onClick={openPicker}>
             Choose files
           </button>
@@ -303,14 +401,17 @@ export default function App() {
     );
   } else if (view === 'crop') {
     stageBody = (
-      <CropStage item={active as Item & { bitmap: ImageBitmap }} onChange={(c) => setCrop(active.id, c)} />
+      <CropStage
+        item={{ ...active, crop: cropFor(active) } as Item & { bitmap: ImageBitmap }}
+        onChange={(c) => setCrop(active.id, c)}
+      />
     );
   } else {
     stageBody = (
       <PreviewStage
         mode={view}
         bitmap={active.bitmap!}
-        rect={activeJob!.rect}
+        rect={activeJob!.src}
         out={activeJob!.out}
         encodedUrl={activeEntry?.status === 'ok' ? activeEntry.url : null}
         displayWidth={displayWidths[view]}
@@ -369,16 +470,30 @@ export default function App() {
       </main>
 
       <div className="side">
-        <CropControls item={active} onChange={(c) => active && setCrop(active.id, c)} />
+        <CropControls
+          item={active ? { ...active, crop: cropFor(active) } : null}
+          reel={reelMode}
+          onChange={(c) => active && setCrop(active.id, c)}
+        />
         <ExportPanel
           settings={settings}
           onSettings={setSettings}
           encoderError={encoderError}
           active={
             active && activeJob
-              ? { name: active.name, filename: names.get(active.id) ?? '', out: activeJob.out, entry: activeEntry }
+              ? {
+                  name: active.name,
+                  filename: names.get(active.id) ?? '',
+                  out: activeJob.out,
+                  entry: activeEntry,
+                  original: { w: active.width, h: active.height, bytes: active.bytes },
+                  crop: activeJob.rect,
+                  upscale: activeJob.upscale,
+                  allowUpscale: active.allowUpscale,
+                }
               : null
           }
+          onAllowUpscale={(allow) => active && setAllowUpscale([active.id], allow)}
           batch={batch}
           busy={zipBusy}
           zipError={zipError}
@@ -386,6 +501,8 @@ export default function App() {
           onDownloadZip={downloadZip}
         />
       </div>
+
+      {consent && <UpscaleDialog request={consent} target={REEL.exact!} onResolve={resolveConsent} />}
 
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">

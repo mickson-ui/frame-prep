@@ -1,5 +1,6 @@
-import type { OutputSize } from '../lib/crop';
-import { formatBytes } from '../lib/render';
+import type { OutputSize, Rect } from '../lib/crop';
+import { formatBytes, sizeChange } from '../lib/render';
+import type { BatchSummary } from '../App';
 import { FORMATS, PRESETS, applyPreset, isEdited, presetById } from '../lib/presets';
 import type { EncodeEntry, ExportSettings } from '../types';
 
@@ -8,8 +9,18 @@ interface Props {
   onSettings: (s: ExportSettings) => void;
   /** Neither the browser nor the bundled encoder could produce WebP. */
   encoderError: string | null;
-  active: { name: string; filename: string; out: OutputSize; entry: EncodeEntry | null } | null;
-  batch: { ready: number; encoded: number; failed: number; totalBytes: number };
+  active: {
+    name: string;
+    filename: string;
+    out: OutputSize;
+    entry: EncodeEntry | null;
+    original: { w: number; h: number; bytes: number };
+    crop: Rect;
+    upscale: number | null;
+    allowUpscale: boolean;
+  } | null;
+  onAllowUpscale: (allow: boolean) => void;
+  batch: BatchSummary;
   busy: boolean;
   zipError: string | null;
   onDownloadOne: () => void;
@@ -24,6 +35,9 @@ export function ExportPanel(p: Props) {
   const fmt = FORMATS[settings.format];
   const preset = presetById(settings.preset);
   const edited = isEdited(settings);
+  const exact = preset.exact;
+  const change = active && activeReady ? sizeChange(active.original.bytes, entry.blob.size) : null;
+  const saved = batch.originalBytes - batch.totalBytes;
 
   return (
     <section className="panel-section export" aria-labelledby="export-title">
@@ -55,7 +69,11 @@ export function ExportPanel(p: Props) {
             </button>
           </>
         ) : (
-          <>Presets change format, size and quality only. Your crops stay as they are.</>
+          <>
+            {exact
+              ? 'Reel Cover uses its own 9:16 crop for each image. Your other crops are kept.'
+              : 'Presets change format, size and quality only. Your crops stay as they are.'}
+          </>
         )}
       </p>
 
@@ -66,6 +84,35 @@ export function ExportPanel(p: Props) {
         </div>
       )}
 
+      {exact ? (
+        <>
+          <div className="field">
+            <span className="label">Size</span>
+            <p className="mono locked-size" data-testid="locked-size">
+              {exact.w.toLocaleString('en-US')} × {exact.h.toLocaleString('en-US')} px <span className="muted">· locked</span>
+            </p>
+          </div>
+          <div className="field">
+            <span className="label" id="format-label">
+              Format
+            </span>
+            <div className="segmented" role="group" aria-labelledby="format-label">
+              {(preset.formats ?? [preset.format]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={settings.format === f ? 'is-on' : ''}
+                  aria-pressed={settings.format === f}
+                  onClick={() => onSettings({ ...settings, format: f })}
+                  data-testid={`format-${f}`}
+                >
+                  {FORMATS[f].label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : (
       <div className="field">
         <label className="label" htmlFor="max-width">
           Max width <span className="muted">(px, never upscales)</span>
@@ -87,6 +134,7 @@ export function ExportPanel(p: Props) {
           />
         </div>
       </div>
+      )}
 
       <div className="field">
         <label className="label" htmlFor="quality">
@@ -106,18 +154,27 @@ export function ExportPanel(p: Props) {
       <div className="result" aria-live="polite" data-testid="active-result">
         {active ? (
           <>
-            <div className="result-row">
-              <span className="mono result-dims" data-testid="out-dims">
+            <dl className="result-table">
+              <dt>Original</dt>
+              <dd className="mono" data-testid="orig-dims">
+                {active.original.w} × {active.original.h}
+              </dd>
+              <dd className="mono" data-testid="orig-size">
+                {formatBytes(active.original.bytes)}
+              </dd>
+              <dt>Export</dt>
+              <dd className="mono result-dims" data-testid="out-dims">
                 {active.out.w} × {active.out.h}
-              </span>
-              <span className="mono result-size" data-testid="out-size" data-bytes={activeReady ? entry.blob.size : ''}>
-                {entry == null
-                  ? 'Encoding…'
-                  : entry.status === 'ok'
-                    ? formatBytes(entry.blob.size)
-                    : '—'}
-              </span>
-            </div>
+              </dd>
+              <dd className="mono result-size" data-testid="out-size" data-bytes={activeReady ? entry.blob.size : ''}>
+                {entry == null ? 'Encoding…' : entry.status === 'ok' ? formatBytes(entry.blob.size) : '—'}
+              </dd>
+            </dl>
+            {change && (
+              <p className={`small ${change.bigger ? 'warn-text' : 'muted'}`} data-testid="out-change" data-bigger={change.bigger}>
+                {change.bigger ? `This file is ${change.text} than the original.` : `${change.text[0].toUpperCase()}${change.text.slice(1)} than the original.`}
+              </p>
+            )}
             <p className="small muted mono result-name" data-testid="out-name">
               {active.filename}
             </p>
@@ -128,6 +185,23 @@ export function ExportPanel(p: Props) {
             )}
             {active.out.limitedBy === 'source' && (
               <p className="small muted">Crop is narrower than max width, exported at its native size.</p>
+            )}
+            {active.upscale && (
+              <div className="upscale-box" data-testid="upscale-warning">
+                <p className="small warn-text">
+                  Crop is {active.crop.w} × {active.crop.h} px, so it will be enlarged {active.upscale.toFixed(2)}× to{' '}
+                  {active.out.w.toLocaleString('en-US')} × {active.out.h.toLocaleString('en-US')} and may look soft.
+                </p>
+                <label className="check small">
+                  <input
+                    type="checkbox"
+                    checked={active.allowUpscale}
+                    onChange={(e) => p.onAllowUpscale(e.target.checked)}
+                    data-testid="allow-upscale"
+                  />
+                  Allow enlarging this image
+                </label>
+              </div>
             )}
             {entry?.status === 'error' && (
               <p className="small error-text" role="alert" data-testid="encode-error">
@@ -162,10 +236,50 @@ export function ExportPanel(p: Props) {
             ? `Download all as ZIP · ${batch.encoded} file${batch.encoded === 1 ? '' : 's'} · ${formatBytes(batch.totalBytes)}`
             : `Encoding ${batch.encoded + batch.failed} of ${batch.ready}…`}
       </button>
-      {batch.failed > 0 && (
-        <p className="small error-text">
-          {batch.failed} image{batch.failed === 1 ? '' : 's'} failed to encode and will be left out.
-        </p>
+      {batch.encoded > 0 && (
+        <div className="batch-summary small" data-testid="batch-summary" aria-live="polite">
+          <p>
+            <span className="mono" data-testid="batch-original" data-bytes={batch.originalBytes}>
+              {formatBytes(batch.originalBytes)}
+            </span>{' '}
+            originals →{' '}
+            <span className="mono" data-testid="batch-export" data-bytes={batch.totalBytes}>
+              {formatBytes(batch.totalBytes)}
+            </span>{' '}
+            exported ({batch.encoded} file{batch.encoded === 1 ? '' : 's'})
+          </p>
+          <p className={saved >= 0 ? '' : 'warn-text'} data-testid="batch-saving">
+            {saved >= 0
+              ? `Saved ${formatBytes(saved)} (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`
+              : `Exports are ${formatBytes(-saved)} bigger than the originals (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`}
+          </p>
+          {batch.bigger.length > 0 && (
+            <p className="warn-text" data-testid="batch-bigger">
+              {batch.bigger.length} file{batch.bigger.length === 1 ? '' : 's'} got bigger than the original:{' '}
+              {batch.bigger.join(', ')}.
+            </p>
+          )}
+          {batch.needsConsent > 0 && (
+            <p className="warn-text" data-testid="batch-consent">
+              {batch.needsConsent} image{batch.needsConsent === 1 ? '' : 's'} would be enlarged. You'll be asked before
+              they're saved.
+            </p>
+          )}
+        </div>
+      )}
+      {batch.failures.length > 0 && (
+        <div className="small error-text" role="alert" data-testid="batch-failures">
+          <p>
+            {batch.failures.length} image{batch.failures.length === 1 ? '' : 's'} failed to encode and will be left out:
+          </p>
+          <ul>
+            {batch.failures.map((f) => (
+              <li key={f.name}>
+                <strong>{f.name}</strong>: {f.message}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {p.zipError && (
         <p className="small error-text" role="alert">

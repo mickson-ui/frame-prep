@@ -186,3 +186,12 @@ export function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+/** Plain-language size change from real byte counts. */
+export function sizeChange(before: number, after: number): { text: string; bigger: boolean } {
+  if (before <= 0) return { text: '', bigger: false };
+  const pct = ((after - before) / before) * 100;
+  if (after > before) return { text: pct < 1 ? '<1% bigger' : `${Math.round(pct)}% bigger`, bigger: true };
+  if (after === before) return { text: 'same size', bigger: false };
+  return { text: -pct < 1 ? '<1% smaller' : `${Math.round(-pct)}% smaller`, bigger: false };
+}

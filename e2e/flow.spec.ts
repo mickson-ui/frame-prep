@@ -63,7 +63,7 @@ test(`add → crop → preview → export (single + ZIP) · ${encoder === 'nativ
 
   await page.goto('/');
   // Opens straight into the workspace.
-  await expect(page.getByText('Drop Figma screenshots here')).toBeVisible();
+  await expect(page.getByText('Drop images here')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download WebP' })).toBeDisabled();
   await shot('00-empty');
 

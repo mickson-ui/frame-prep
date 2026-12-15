@@ -4,14 +4,19 @@
 
 ## How to use it
 
-1. **Add screenshots.** Drop in PNG, JPEG, or WebP files.
+1. **Add images.** Drop in screenshots, photos, or covers as PNG, JPEG, or WebP files.
 2. **Crop each image.** Keep the original ratio or choose 16:9, 4:3, 1:1, or 9:16. Drag to position, scroll to zoom, or use the sliders. Each image keeps its own crop while you work.
 3. **Check the layout.** Switch between phone and desktop case-study previews. Set how wide the image should appear, including a narrow phone screenshot on a desktop page. Changing that width does not alter the exported file.
 4. **Export.** Pick a preset. One click sets format, size, and quality:
    - **WhatsApp:** JPG, max width 1,600 px.
    - **Portfolio:** WebP, max width 1,920 px.
+   - **Reel Cover:** exactly 1,080 × 1,920 px. JPG by default, WebP optional.
 
-   Both start at quality 82 and never upscale. You can adjust quality and max width below the presets, and **Reset** returns to the preset's values. Switching presets never changes your crops. Download one file or the whole batch as a ZIP. Frame Prep gives duplicate filenames distinct names, and file extensions always match the real format.
+   All presets start at quality 82. WhatsApp and Portfolio never upscale, and you can adjust their max width below the presets. **Reset** returns to the preset's values. Switching presets never changes your crops.
+
+   Reel Cover keeps its own 9:16 crop for each image, so your other crops stay as they are. The crop always fills the frame and is never stretched. Drag it or use the focal-point sliders to choose what stays in view. If a crop is smaller than 1,080 × 1,920, Frame Prep says how much it would be enlarged. It saves nothing until you agree: enlarge, choose another image, leave it out of the ZIP, or cancel. Changing that crop withdraws your agreement.
+
+   For each image, the panel shows original and exported dimensions and real file sizes, and says when a file got bigger. Batch totals show the bytes saved or added. Images that fail to encode are listed by name and left out. Download one file or the whole batch as a ZIP. Frame Prep gives duplicate filenames distinct names, and file extensions always match the real format.
 
 **Keyboard:** Focus the crop canvas. Use the arrow keys to move the crop, Shift for larger steps, `+` and `-` to zoom, or `0` to reset position and zoom.
 
@@ -50,7 +55,7 @@ npm run test:e2e
 npm run verify:exports
 ```
 
-The end-to-end checks need installed Google Chrome and generated fixtures. Fixture generation and export verification use Python 3 with Pillow. The tests exercise both presets, plus native and fallback WebP encoding, in Chrome. The export verifier checks the actual downloaded files and ZIP contents: format signature, dimensions, byte size, crop pixels, upright orientation, white flattening, and absence of EXIF and GPS data.
+The end-to-end checks need installed Google Chrome and generated fixtures. Fixture generation and export verification use Python 3 with Pillow. The tests exercise all three presets, Reel Cover's enlargement prompt, and native and fallback WebP encoding in Chrome. The export verifier checks the actual downloaded files and ZIP contents: format signature, dimensions, byte size, crop pixels, upright orientation, white flattening, and absence of EXIF and GPS data.
 
 ## Contributing
 

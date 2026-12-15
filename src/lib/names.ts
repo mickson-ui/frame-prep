@@ -20,13 +20,14 @@ export function aspectTag(aspect: Aspect): string {
 export interface NameInput {
   id: string;
   name: string;
-  aspect: Aspect;
+  /** Aspect tag (16x9, original…) or 'reel'. */
+  tag: string;
   w: number;
   h: number;
 }
 
 /**
- * Descriptive, collision-free names: `<name>_<aspect>_<w>x<h>.<ext>`.
+ * Descriptive, collision-free names: `<name>_<aspect|reel>_<w>x<h>.<ext>`.
  * Clashes (e.g. two "Screen.png" files) get -2, -3… on the base name, in batch
  * order, so single downloads and ZIP entries always use the same name.
  */
@@ -35,7 +36,7 @@ export function buildExportNames(inputs: NameInput[], ext: string): Map<string, 
   const out = new Map<string, string>();
   for (const it of inputs) {
     const base = slugify(it.name);
-    const suffix = `_${aspectTag(it.aspect)}_${it.w}x${it.h}.${ext}`;
+    const suffix = `_${it.tag}_${it.w}x${it.h}.${ext}`;
     let candidate = base + suffix;
     for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = `${base}-${n}${suffix}`;
     used.add(candidate.toLowerCase());

@@ -375,3 +375,30 @@ input[type='range']:disabled { opacity: 0.4; }
 .preset-note { margin-bottom: 12px; }
 .link-btn { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font-size: inherit; }
 .link-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Stage 2: export feedback, Reel Cover, upscale consent */
+.warn-text { color: var(--warn); }
+.result-table { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; margin: 0 0 6px; align-items: baseline; }
+.result-table dt { color: var(--muted); font-size: 12px; }
+.result-table dd { margin: 0; }
+.result-table dd:last-of-type, .result-table dd:nth-of-type(2) { text-align: right; }
+.locked-size { margin: 2px 0 0; }
+.reel-note { margin-bottom: 12px; }
+.upscale-box { border: 1px solid #5a4a20; background: #2a2414; border-radius: var(--radius); padding: 8px 10px; margin-top: 6px; display: grid; gap: 6px; }
+.check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.check input { accent-color: var(--accent); margin: 0; }
+.batch-summary { margin-top: 8px; display: grid; gap: 3px; color: var(--muted); }
+.batch-summary .warn-text { color: var(--warn); }
+[data-testid=batch-failures] { margin-top: 8px; }
+[data-testid=batch-failures] ul { margin: 4px 0 0; padding-left: 16px; }
+.dialog {
+  max-width: min(520px, calc(100vw - 32px)); border: 1px solid var(--line-2); border-radius: 8px;
+  background: var(--panel); color: var(--text); padding: 18px 20px;
+}
+.dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.dialog p { margin: 8px 0; }
+.dialog-title { font-size: 15px; }
+.dialog-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.dialog-list li { display: grid; gap: 1px; padding: 6px 8px; background: var(--bg); border-radius: 4px; }
+.dialog-name { font-weight: 600; overflow-wrap: anywhere; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
