@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import type { OutputSize, Rect } from '../lib/crop';
 import { formatBytes, sizeChange } from '../lib/render';
 import type { BatchSummary } from '../App';
+import { MAX_EXPORT_WIDTH, MIN_EXPORT_WIDTH, parseExportWidth } from '../lib/exportSettings';
 import { FORMATS, PRESETS, applyPreset, isEdited, presetById } from '../lib/presets';
 import type { EncodeEntry, ExportSettings } from '../types';
 
@@ -29,6 +31,11 @@ interface Props {
 
 export function ExportPanel(p: Props) {
   const { settings, onSettings, active, batch } = p;
+  const [invalidWidth, setInvalidWidth] = useState<string | null>(null);
+  const selectPreset = (id: ExportSettings['preset']) => {
+    setInvalidWidth(null);
+    onSettings(applyPreset(id));
+  };
   const entry = active?.entry ?? null;
   const activeReady = !!entry && entry.status === 'ok';
   const allEncoded = batch.ready > 0 && batch.encoded + batch.failed === batch.ready && batch.encoded > 0;
@@ -52,7 +59,7 @@ export function ExportPanel(p: Props) {
             type="button"
             className={`preset${settings.preset === pr.id ? ' is-on' : ''}`}
             aria-pressed={settings.preset === pr.id}
-            onClick={() => onSettings(applyPreset(pr.id))}
+            onClick={() => selectPreset(pr.id)}
             data-testid={`preset-${pr.id}`}
           >
             <span className="preset-name">{pr.label}</span>
@@ -64,7 +71,7 @@ export function ExportPanel(p: Props) {
         {edited ? (
           <>
             {preset.label} preset, adjusted below.{' '}
-            <button type="button" className="link-btn" onClick={() => onSettings(applyPreset(preset.id))}>
+            <button type="button" className="link-btn" onClick={() => selectPreset(preset.id)}>
               Reset to {preset.label}
             </button>
           </>
@@ -113,27 +120,39 @@ export function ExportPanel(p: Props) {
           </div>
         </>
       ) : (
-      <div className="field">
-        <label className="label" htmlFor="max-width">
-          Max width <span className="muted">(px, never upscales)</span>
-        </label>
-        <div className="maxw-row">
-          <input
-            id="max-width"
-            className="input mono"
-            type="number"
-            inputMode="numeric"
-            min={16}
-            max={8000}
-            step={1}
-            value={settings.maxWidth}
-            onChange={(e) => {
-              const v = Math.round(Number(e.target.value));
-              if (Number.isFinite(v) && v >= 1) onSettings({ ...settings, maxWidth: Math.min(8000, v) });
-            }}
-          />
+        <div className="field">
+          <label className="label" htmlFor="max-width">
+            Max width <span className="muted">(px, never upscales)</span>
+          </label>
+          <div className="maxw-row">
+            <input
+              id="max-width"
+              className="input mono"
+              type="number"
+              inputMode="numeric"
+              min={MIN_EXPORT_WIDTH}
+              max={MAX_EXPORT_WIDTH}
+              step={1}
+              value={invalidWidth ?? settings.maxWidth}
+              aria-invalid={invalidWidth !== null || undefined}
+              aria-describedby={invalidWidth !== null ? 'width-error' : undefined}
+              onChange={(e) => {
+                const raw = e.currentTarget.value;
+                const width = parseExportWidth(raw);
+                setInvalidWidth(width === null ? raw : null);
+                if (width !== null) onSettings({ ...settings, maxWidth: width });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && invalidWidth !== null) setInvalidWidth(null);
+              }}
+            />
+          </div>
+          {invalidWidth !== null && (
+            <p className="small error-text" id="width-error" role="status">
+              Enter a whole number from 16 to 8,000 px. Exports still use {settings.maxWidth.toLocaleString('en-US')} px.
+            </p>
+          )}
         </div>
-      </div>
       )}
 
       <div className="field">
@@ -288,7 +307,7 @@ export function ExportPanel(p: Props) {
           {p.zipError}
         </p>
       )}
-      <p className="small muted local-note">Everything runs in this tab. Files are never uploaded and originals are never changed.</p>
+      <p className="small muted local-note">Export settings are remembered in this browser when storage is available. Images and crops clear on reload. Files are never uploaded or changed.</p>
     </section>
   );
 }
