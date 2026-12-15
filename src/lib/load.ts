@@ -25,7 +25,9 @@ export async function decodeFile(file: File): Promise<Decoded> {
   if (file.size === 0) throw new Error('File is empty.');
   let bitmap: ImageBitmap;
   try {
-    bitmap = await createImageBitmap(file);
+    // Apply EXIF orientation before anything else, so crop, preview and export
+    // all work on the upright image; convert colours to sRGB on decode.
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image', colorSpaceConversion: 'default' });
   } catch {
     throw new Error("Couldn't decode this image. It may be damaged or not really a PNG/JPG/WebP.");
   }

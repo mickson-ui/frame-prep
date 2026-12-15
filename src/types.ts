@@ -16,10 +16,7 @@ export interface Item {
   crop: CropState;
 }
 
-export interface ExportSettings {
-  maxWidth: number;
-  quality: number;
-}
+export type { ExportSettings } from './lib/presets';
 
 export type EncodeEntry =
   | { key: string; status: 'ok'; blob: Blob; url: string; encoder: EncoderKind }

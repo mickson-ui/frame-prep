@@ -7,7 +7,8 @@ import { PreviewStage } from './components/PreviewStage';
 import { cropRect, DEFAULT_CROP, outputSize, type CropState, type OutputSize, type Rect } from './lib/crop';
 import { ACCEPT_ATTR, decodeFile } from './lib/load';
 import { buildExportNames, zipName } from './lib/names';
-import { WebPUnsupportedError, downloadBlob, encodeWebP, formatBytes, renderCrop } from './lib/render';
+import { WebPUnsupportedError, downloadBlob, encodeImage, formatBytes, renderForFormat } from './lib/render';
+import { DEFAULT_PRESET, FORMATS, applyPreset, presetById } from './lib/presets';
 import { createZip } from './lib/zip';
 import { PREVIEW_LAYOUTS, type PreviewMode } from './lib/display';
 import type { EncodeEntry, ExportSettings, Item, ViewMode } from './types';
@@ -37,7 +38,7 @@ export default function App() {
     phone: PREVIEW_LAYOUTS.phone.defaultWidth,
     desktop: PREVIEW_LAYOUTS.desktop.defaultWidth,
   });
-  const [settings, setSettings] = useState<ExportSettings>({ maxWidth: 1600, quality: 0.82 });
+  const [settings, setSettings] = useState<ExportSettings>(() => applyPreset(DEFAULT_PRESET));
   /** Set only when neither the browser nor the bundled encoder can produce WebP. */
   const [encoderError, setEncoderError] = useState<string | null>(null);
   const [encoded, setEncoded] = useState<Record<string, EncodeEntry>>({});
@@ -156,7 +157,7 @@ export default function App() {
         .map((i) => {
           const rect = cropRect(i.crop, i.width, i.height);
           const out = outputSize(rect, settings.maxWidth);
-          const key = `${rect.x},${rect.y},${rect.w},${rect.h}|${out.w}x${out.h}|q${settings.quality.toFixed(2)}`;
+          const key = `${rect.x},${rect.y},${rect.w},${rect.h}|${out.w}x${out.h}|q${settings.quality.toFixed(2)}|${settings.format}`;
           return { id: i.id, rect, out, key };
         }),
     [items, settings],
@@ -171,8 +172,9 @@ export default function App() {
             const j = jobs.find((x) => x.id === i.id)!;
             return { id: i.id, name: i.name, aspect: i.crop.aspect, w: j.out.w, h: j.out.h };
           }),
+        FORMATS[settings.format].ext,
       ),
-    [items, jobs],
+    [items, jobs, settings.format],
   );
 
   // ---------- Background encoding (active image first) ----------
@@ -188,8 +190,8 @@ export default function App() {
         const item = itemsRef.current.find((i) => i.id === job.id);
         if (!item?.bitmap) continue;
         try {
-          const canvas = renderCrop(item.bitmap, job.rect, job.out.w, job.out.h);
-          const { blob, encoder } = await encodeWebP(canvas, settings.quality);
+          const canvas = renderForFormat(item.bitmap, job.rect, job.out.w, job.out.h, settings.format);
+          const { blob, encoder } = await encodeImage(canvas, settings.format, settings.quality);
           canvas.width = canvas.height = 0;
           if (!itemsRef.current.some((i) => i.id === job.id)) continue;
           putEncoded(job.id, { key: job.key, status: 'ok', blob, url: URL.createObjectURL(blob), encoder });
@@ -263,7 +265,7 @@ export default function App() {
         entries.push({ name: names.get(j.id)!, data: new Uint8Array(await e.blob.arrayBuffer()) });
       }
       if (!entries.length) throw new Error('Nothing to export yet.');
-      downloadBlob(createZip(entries), zipName(entries.length));
+      downloadBlob(createZip(entries), zipName(entries.length, presetById(settings.preset).label));
     } catch (err) {
       setZipError(err instanceof Error ? err.message : 'Could not build the ZIP.');
     } finally {
@@ -313,6 +315,7 @@ export default function App() {
         encodedUrl={activeEntry?.status === 'ok' ? activeEntry.url : null}
         displayWidth={displayWidths[view]}
         onDisplayWidth={(w) => setDisplayWidths((prev) => ({ ...prev, [view]: w }))}
+        format={settings.format}
       />
     );
   }

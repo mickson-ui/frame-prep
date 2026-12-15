@@ -11,3 +11,21 @@ with Image.open(d / "wide-dashboard.png") as im:
 with Image.open(d / "dup-a" / "screen.png") as im:
     im.save(d / "already.webp", quality=90)
     print("already.webp  1600x1000")
+
+# EXIF-rotated JPG with metadata that must NOT survive export: the pixels are
+# stored sideways (2532x1170 landscape) with Orientation=6, so a correct viewer
+# shows the upright 1170x2532 portrait. Also carries GPS, camera and a comment.
+from PIL import ExifTags
+with Image.open(d / "portrait-mobile.png") as im:
+    stored = im.convert("RGB").transpose(Image.Transpose.ROTATE_90)  # 90° counter-clockwise
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6  # "rotate 90° clockwise to display"
+    exif[ExifTags.Base.Make] = "FramePrepTestCam"
+    exif[ExifTags.Base.Model] = "GPS-Leak-Check"
+    exif[ExifTags.Base.ImageDescription] = "SECRET-DESCRIPTION"
+    exif[ExifTags.IFD.GPSInfo] = {
+        ExifTags.GPS.GPSLatitudeRef: "N", ExifTags.GPS.GPSLatitude: (51.0, 30.0, 0.0),
+        ExifTags.GPS.GPSLongitudeRef: "W", ExifTags.GPS.GPSLongitude: (0.0, 7.0, 0.0),
+    }
+    stored.save(d / "rotated-exif6.jpg", quality=90, exif=exif, comment=b"SECRET-COMMENT")
+    print(f"rotated-exif6.jpg  stored {stored.size[0]}x{stored.size[1]}, Orientation=6, GPS")

@@ -8,7 +8,8 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement {
 }
 
 function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
-  const ctx = c.getContext('2d');
+  // Explicit sRGB: wide-gamut sources are converted on draw, and both encoders see sRGB pixels.
+  const ctx = c.getContext('2d', { colorSpace: 'srgb' });
   if (!ctx) throw new Error('Canvas 2D is not available in this browser.');
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -18,9 +19,17 @@ function ctx2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
 /**
  * Draw `rect` of `src` into a new outW×outH canvas. Large reductions are done in
  * halving steps, which keeps UI text in screenshots crisper than a single
- * bilinear pass. Transparency is preserved (canvases start fully transparent).
+ * bilinear pass. Transparency is preserved (canvases start fully transparent)
+ * unless `background` is given, in which case the result is flattened onto it
+ * (JPG has no alpha channel; without this, transparent areas turn black).
  */
-export function renderCrop(src: CanvasImageSource, rect: Rect, outW: number, outH: number): HTMLCanvasElement {
+export function renderCrop(
+  src: CanvasImageSource,
+  rect: Rect,
+  outW: number,
+  outH: number,
+  background?: string,
+): HTMLCanvasElement {
   let cur: CanvasImageSource = src;
   let sx = rect.x;
   let sy = rect.y;
@@ -38,7 +47,12 @@ export function renderCrop(src: CanvasImageSource, rect: Rect, outW: number, out
     sh = nh;
   }
   const out = makeCanvas(outW, outH);
-  ctx2d(out).drawImage(cur, sx, sy, sw, sh, 0, 0, outW, outH);
+  const ctx = ctx2d(out);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, outW, outH);
+  }
+  ctx.drawImage(cur, sx, sy, sw, sh, 0, 0, outW, outH);
   return out;
 }
 
@@ -50,7 +64,7 @@ export class WebPUnsupportedError extends Error {
 }
 
 export type EncoderKind = 'native' | 'wasm';
-export interface EncodedWebP {
+export interface Encoded {
   blob: Blob;
   encoder: EncoderKind;
 }
@@ -87,7 +101,7 @@ export function preferredEncoder(): EncoderKind {
  * encodes the very same canvas pixels at the same size and quality.
  * Rejects instead of ever returning a non-WebP blob.
  */
-export async function encodeWebP(canvas: HTMLCanvasElement, quality: number): Promise<EncodedWebP> {
+export async function encodeWebP(canvas: HTMLCanvasElement, quality: number): Promise<Encoded> {
   if (preferredEncoder() === 'native') {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
     if (!blob) {
@@ -121,6 +135,39 @@ export async function encodeWebP(canvas: HTMLCanvasElement, quality: number): Pr
   const blob = new Blob([buf], { type: 'image/webp' });
   if (!(await hasWebPSignature(blob))) throw new WebPUnsupportedError('the built-in encoder returned an invalid file');
   return { blob, encoder: 'wasm' };
+}
+
+export class EncodeFormatError extends Error {
+  constructor(format: string, got: string) {
+    super(`The browser's ${format} encoder returned ${got || 'an unknown format'}. Nothing was saved.`);
+    this.name = 'EncodeFormatError';
+  }
+}
+
+/**
+ * Encode as JPG with the browser's encoder (every current browser has one).
+ * The canvas holds only pixels, so no source metadata (EXIF, GPS, ICC) can
+ * reach the file. Rejects instead of ever returning a non-JPEG blob.
+ */
+export async function encodeJPEG(canvas: HTMLCanvasElement, quality: number): Promise<Encoded> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+  if (!blob) throw new Error('The browser could not encode this image (it may exceed the canvas size limit).');
+  const head = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
+  const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  if (blob.type !== 'image/jpeg' || !isJpeg) throw new EncodeFormatError('JPG', isJpeg ? blob.type : 'a file without a JPEG signature');
+  return { blob, encoder: 'native' };
+}
+
+export type Format = 'jpeg' | 'webp';
+export const JPEG_BACKGROUND = '#ffffff';
+
+/** Render + encode through one path. JPG is flattened onto white; WebP keeps alpha. */
+export function renderForFormat(src: CanvasImageSource, rect: Rect, outW: number, outH: number, format: Format) {
+  return renderCrop(src, rect, outW, outH, format === 'jpeg' ? JPEG_BACKGROUND : undefined);
+}
+
+export function encodeImage(canvas: HTMLCanvasElement, format: Format, quality: number): Promise<Encoded> {
+  return format === 'jpeg' ? encodeJPEG(canvas, quality) : encodeWebP(canvas, quality);
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

@@ -251,7 +251,7 @@ test('keyboard: Tab reaches crop area, controls and export', async ({ page }) =>
   await page.getByTestId('download-one').focus();
   await expect(page.getByTestId('download-one')).toBeEnabled({ timeout: 20_000 });
   const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
-  expect(dl.suggestedFilename()).toBe('wide-dashboard_original_1600x700.webp');
+  expect(dl.suggestedFilename()).toBe('wide-dashboard_original_1920x840.webp'); // Portfolio preset: max 1,920 px
 });
 
 test('browser claims WebP but toBlob returns PNG: falls back, still saves real WebP', async ({ page }) => {

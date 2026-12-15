@@ -8,11 +8,11 @@ import {
   sharpnessMessage,
   type PreviewMode,
 } from '../lib/display';
-import { renderCrop } from '../lib/render';
+import { renderForFormat, type Format } from '../lib/render';
 
 /**
  * Case-study page mockups. They display the SAME crop rect as the editor and
- * export; when the encoded WebP is ready, the preview shows that exact file.
+ * export; when the encoded file is ready, the preview shows that exact file.
  * The display width is preview-only: it never feeds into the crop or export.
  */
 interface Props {
@@ -20,13 +20,15 @@ interface Props {
   bitmap: ImageBitmap;
   rect: Rect;
   out: OutputSize;
-  /** Object URL of the encoded WebP, when it matches current settings. */
+  /** Object URL of the encoded file, when it matches current settings. */
   encodedUrl: string | null;
   displayWidth: number;
   onDisplayWidth: (w: number) => void;
+  /** Export format, so the live render matches it (JPG is flattened onto white). */
+  format: Format;
 }
 
-function FallbackCanvas({ bitmap, rect, cssW }: { bitmap: ImageBitmap; rect: Rect; cssW: number }) {
+function FallbackCanvas({ bitmap, rect, cssW, format }: { bitmap: ImageBitmap; rect: Rect; cssW: number; format: Format }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const host = ref.current;
@@ -34,12 +36,12 @@ function FallbackCanvas({ bitmap, rect, cssW }: { bitmap: ImageBitmap; rect: Rec
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.min(rect.w, Math.round(cssW * dpr)));
     const h = Math.max(1, Math.round((rect.h * w) / rect.w));
-    const c = renderCrop(bitmap, rect, w, h);
+    const c = renderForFormat(bitmap, rect, w, h, format);
     c.style.width = '100%';
     c.style.height = 'auto';
     c.style.display = 'block';
     host.replaceChildren(c);
-  }, [bitmap, rect.x, rect.y, rect.w, rect.h, cssW]);
+  }, [bitmap, rect.x, rect.y, rect.w, rect.h, cssW, format]);
   return <div ref={ref} />;
 }
 
@@ -105,7 +107,7 @@ function WidthControl({ mode, value, onChange }: { mode: PreviewMode; value: num
   );
 }
 
-export function PreviewStage({ mode, bitmap, rect, out, encodedUrl, displayWidth, onDisplayWidth }: Props) {
+export function PreviewStage({ mode, bitmap, rect, out, encodedUrl, displayWidth, onDisplayWidth, format }: Props) {
   const L = PREVIEW_LAYOUTS[mode];
   const hostRef = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState(0);
@@ -159,7 +161,7 @@ export function PreviewStage({ mode, bitmap, rect, out, encodedUrl, displayWidth
                 {encodedUrl ? (
                   <img src={encodedUrl} alt="Exported crop preview" width={displayWidth} height={imageH} data-testid="preview-img" />
                 ) : (
-                  <FallbackCanvas bitmap={bitmap} rect={rect} cssW={displayWidth * scale} />
+                  <FallbackCanvas bitmap={bitmap} rect={rect} cssW={displayWidth * scale} format={format} />
                 )}
               </div>
               <figcaption>Caption · the decision this frame shows</figcaption>
@@ -169,7 +171,7 @@ export function PreviewStage({ mode, bitmap, rect, out, encodedUrl, displayWidth
           </div>
         </div>
       )}
-      {!encodedUrl && <p className="muted small">Showing live render; switches to the encoded WebP once it's ready.</p>}
+      {!encodedUrl && <p className="muted small">Showing live render; switches to the encoded file once it's ready.</p>}
     </div>
   );
 }

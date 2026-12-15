@@ -1,8 +1,7 @@
 import type { OutputSize } from '../lib/crop';
 import { formatBytes } from '../lib/render';
+import { FORMATS, PRESETS, applyPreset, isEdited, presetById } from '../lib/presets';
 import type { EncodeEntry, ExportSettings } from '../types';
-
-const PRESETS = [1200, 1600, 2000, 2400];
 
 interface Props {
   settings: ExportSettings;
@@ -22,12 +21,43 @@ export function ExportPanel(p: Props) {
   const entry = active?.entry ?? null;
   const activeReady = !!entry && entry.status === 'ok';
   const allEncoded = batch.ready > 0 && batch.encoded + batch.failed === batch.ready && batch.encoded > 0;
+  const fmt = FORMATS[settings.format];
+  const preset = presetById(settings.preset);
+  const edited = isEdited(settings);
 
   return (
     <section className="panel-section export" aria-labelledby="export-title">
       <h2 className="section-title" id="export-title">
-        Export WebP
+        Export
       </h2>
+
+      <div className="presets" role="group" aria-label="Export preset" data-testid="presets">
+        {PRESETS.map((pr) => (
+          <button
+            key={pr.id}
+            type="button"
+            className={`preset${settings.preset === pr.id ? ' is-on' : ''}`}
+            aria-pressed={settings.preset === pr.id}
+            onClick={() => onSettings(applyPreset(pr.id))}
+            data-testid={`preset-${pr.id}`}
+          >
+            <span className="preset-name">{pr.label}</span>
+            <span className="preset-spec">{pr.summary}</span>
+          </button>
+        ))}
+      </div>
+      <p className="small muted preset-note" data-testid="preset-note">
+        {edited ? (
+          <>
+            {preset.label} preset, adjusted below.{' '}
+            <button type="button" className="link-btn" onClick={() => onSettings(applyPreset(preset.id))}>
+              Reset to {preset.label}
+            </button>
+          </>
+        ) : (
+          <>Presets change format, size and quality only. Your crops stay as they are.</>
+        )}
+      </p>
 
       {p.encoderError && (
         <div className="alert" role="alert" data-testid="webp-unsupported">
@@ -55,19 +85,6 @@ export function ExportPanel(p: Props) {
               if (Number.isFinite(v) && v >= 1) onSettings({ ...settings, maxWidth: Math.min(8000, v) });
             }}
           />
-          <div className="chips" role="group" aria-label="Max width presets">
-            {PRESETS.map((w) => (
-              <button
-                key={w}
-                type="button"
-                className={`chip${settings.maxWidth === w ? ' is-on' : ''}`}
-                aria-pressed={settings.maxWidth === w}
-                onClick={() => onSettings({ ...settings, maxWidth: w })}
-              >
-                {w}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
@@ -106,7 +123,7 @@ export function ExportPanel(p: Props) {
             </p>
             {activeReady && (
               <p className="small muted" data-testid="out-encoder" data-encoder={entry.encoder}>
-                {entry.encoder === 'native' ? "Encoded by this browser's WebP encoder" : 'Encoded by the built-in WebP encoder'}
+                {entry.encoder === 'native' ? `Encoded by this browser's ${fmt.label} encoder` : `Encoded by the built-in ${fmt.label} encoder`}
               </p>
             )}
             {active.out.limitedBy === 'source' && (
@@ -130,7 +147,7 @@ export function ExportPanel(p: Props) {
         onClick={p.onDownloadOne}
         data-testid="download-one"
       >
-        Download WebP
+        Download {fmt.label}
       </button>
       <button
         type="button"
