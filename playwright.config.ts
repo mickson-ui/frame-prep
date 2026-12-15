@@ -1,0 +1,21 @@
+import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  testDir: 'e2e',
+  timeout: 120_000,
+  workers: 1,
+  reporter: [['list']],
+  use: { baseURL: 'http://localhost:5299', acceptDownloads: true },
+  // Tests run against the production build (vite build + vite preview), not the dev server.
+  webServer: { command: 'npm run build && npx vite preview --port 5299 --strictPort', url: 'http://localhost:5299', reuseExistingServer: false, timeout: 120_000 },
+  projects: [
+    {
+      name: 'desktop-chrome',
+      use: { channel: 'chrome', viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: 'phone-chrome',
+      use: { channel: 'chrome', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+    },
+  ],
+});
