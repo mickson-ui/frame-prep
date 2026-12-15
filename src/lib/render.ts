@@ -145,9 +145,44 @@ export class EncodeFormatError extends Error {
 }
 
 /**
- * Encode as JPG with the browser's encoder (every current browser has one).
- * The canvas holds only pixels, so no source metadata (EXIF, GPS, ICC) can
- * reach the file. Rejects instead of ever returning a non-JPEG blob.
+ * Some canvas encoders (including Safari) generate an EXIF APP1 header even
+ * with no source metadata. Remove it without touching colour profiles,
+ * JPEG tables, or the compressed image data.
+ */
+export async function stripJpegExif(blob: Blob): Promise<Blob> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new EncodeFormatError('JPG', 'an invalid JPEG header');
+  const exif = [0x45, 0x78, 0x69, 0x66, 0, 0];
+  const parts: Blob[] = [];
+  let keepFrom = 0;
+  let offset = 2;
+
+  while (offset < bytes.length) {
+    const start = offset;
+    if (bytes[offset++] !== 0xff) break;
+    while (bytes[offset] === 0xff) offset++;
+    const marker = bytes[offset++];
+    if (marker === 0xda || marker === 0xd9) {
+      // Canvas encoder metadata is in the headers before the first scan.
+      if (parts.length === 0) return blob;
+      parts.push(blob.slice(keepFrom));
+      return new Blob(parts, { type: blob.type });
+    }
+    const length = (bytes[offset] << 8) | bytes[offset + 1];
+    const end = offset + length;
+    if (length < 2 || end > bytes.length) break;
+    if (marker === 0xe1 && length >= exif.length + 2 && exif.every((b, i) => bytes[offset + 2 + i] === b)) {
+      parts.push(blob.slice(keepFrom, start));
+      keepFrom = end;
+    }
+    offset = end;
+  }
+  throw new EncodeFormatError('JPG', 'an invalid JPEG header');
+}
+
+/**
+ * Encode fresh canvas pixels as JPG, then remove any encoder-generated EXIF.
+ * Rejects instead of ever returning a non-JPEG blob.
  */
 export async function encodeJPEG(canvas: HTMLCanvasElement, quality: number): Promise<Encoded> {
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
@@ -155,7 +190,7 @@ export async function encodeJPEG(canvas: HTMLCanvasElement, quality: number): Pr
   const head = new Uint8Array(await blob.slice(0, 3).arrayBuffer());
   const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
   if (blob.type !== 'image/jpeg' || !isJpeg) throw new EncodeFormatError('JPG', isJpeg ? blob.type : 'a file without a JPEG signature');
-  return { blob, encoder: 'native' };
+  return { blob: await stripJpegExif(blob), encoder: 'native' };
 }
 
 export type Format = 'jpeg' | 'webp';

@@ -44,7 +44,7 @@ The deployable site is in `dist/`. No environment variables or backend are requi
 
 Frame Prep uses React, TypeScript, Vite, and Canvas. Image decoding, cropping, encoding, and ZIP creation all happen in your tab. There are no accounts or analytics. If a browser cannot encode WebP natively, Frame Prep loads its bundled WebAssembly encoder from the same host and still processes pixels locally. It checks the output rather than saving a PNG with a WebP extension.
 
-JPG exports respect the photo's EXIF orientation before cropping, render in sRGB, and flatten transparency onto white. Every export is re-encoded from pixels, so source metadata (EXIF, GPS, camera details, comments, colour profiles) never reaches the file. Browsers may tag the output as sRGB.
+JPG exports respect the photo's EXIF orientation before cropping, render in sRGB, and flatten transparency onto white. Every export is re-encoded from pixels, so source metadata (EXIF, GPS, camera details, comments, colour profiles) never reaches the file. Frame Prep removes browser-generated EXIF from JPGs without re-encoding the pixels. Other output colour information may remain.
 
 Reloading clears the batch. Very large images can exceed mobile canvas memory limits.
 
@@ -52,7 +52,7 @@ Reloading clears the batch. Very large images can exceed mobile canvas memory li
 
 - **Chrome:** every feature in this README was tested in Google Chrome at three viewports: desktop (1,440 × 900), 1,180 × 820 landscape with touch, and phone (390 × 844, touch). The tests used the production build and inspected the downloaded files.
 - **Safari before presets:** WebP export (including the bundled encoder) was checked in Mac Safari and on an iPhone before the presets were added.
-- **Safari with presets:** JPG export, Reel Cover, and the enlargement prompt have **not yet been tested in Safari** on a Mac or iPhone. Chrome made to imitate Safari's canvas is not a substitute.
+- **Mac Safari with presets:** all three presets and single and ZIP downloads were checked with a local test fixture. The JPG fix was verified on an EXIF-rotated photo: upright pixels, no EXIF or GPS, and matching JPGs inside the ZIP. The local fixture loader bypassed the native file picker. A separate protected-preview check confirmed normal file selection and downloads in both Mac and iPhone Safari.
 
 ## Tests
 
