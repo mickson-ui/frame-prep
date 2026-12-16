@@ -162,7 +162,7 @@ test(`add → crop → preview → export (single + ZIP) · ${encoder === 'nativ
   await page.keyboard.press('End');
 
   // ---- Export settings ----
-  await page.locator('#max-width').fill('1200');
+  await page.getByTestId('width-1200').click();
   await page.locator('#quality').fill('75');
   await expect(page.locator('label[for=quality]')).toContainText('75');
 
@@ -246,7 +246,7 @@ test('keyboard: Tab reaches crop area, controls and export', async ({ page }) =>
     });
     seen.add(id);
   }
-  for (const want of ['crop-stage', 'zoom', 'max-width', 'quality', 'download-one']) expect([...seen]).toContain(want);
+  for (const want of ['crop-stage', 'zoom', 'width-1200', 'width-custom', 'quality', 'download-one']) expect([...seen]).toContain(want);
   // Download via keyboard.
   await page.getByTestId('download-one').focus();
   await expect(page.getByTestId('download-one')).toBeEnabled({ timeout: 20_000 });

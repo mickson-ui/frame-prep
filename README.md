@@ -12,7 +12,7 @@
    - **Portfolio:** WebP, max width 1,920 px.
    - **Reel Cover:** exactly 1,080 × 1,920 px. JPG by default, WebP optional.
 
-   All presets start at quality 82. WhatsApp and Portfolio never upscale, and you can adjust their max width below the presets. **Reset** returns to the preset's values. Switching presets never changes your crops.
+   All presets start at quality 82. WhatsApp and Portfolio never upscale, and you can pick Small, Medium, Large, or Extra large below the presets, or enter a different size under **Custom width**. **Reset** returns to the preset's values. Switching presets never changes your crops.
 
    Reel Cover keeps its own 9:16 crop for each image, so your other crops stay as they are. The crop always fills the frame and is never stretched. Drag it or use the focal-point sliders to choose what stays in view. If a crop is smaller than 1,080 × 1,920, Frame Prep says how much it would be enlarged. It saves nothing until you agree: enlarge, choose another image, leave it out of the ZIP, or cancel. Changing that crop withdraws your agreement.
 

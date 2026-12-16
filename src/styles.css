@@ -311,6 +311,12 @@ input[type='range']:disabled { opacity: 0.4; }
   padding: 6px 8px;
   width: 84px;
 }
+.width-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.width-choice { min-height: 44px; }
+.width-note { margin: 6px 0; }
+.width-custom { min-height: 44px; justify-self: start; margin-bottom: 4px; }
+#custom-width-panel:not([hidden]) { display: grid; }
+
 .maxw-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .chip {

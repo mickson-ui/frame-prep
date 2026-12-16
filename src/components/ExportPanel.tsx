@@ -6,6 +6,13 @@ import { MAX_EXPORT_WIDTH, MIN_EXPORT_WIDTH, parseExportWidth } from '../lib/exp
 import { FORMATS, PRESETS, applyPreset, isEdited, presetById } from '../lib/presets';
 import type { EncodeEntry, ExportSettings } from '../types';
 
+const WIDTH_CHOICES = [
+  { label: 'Small', width: 800 },
+  { label: 'Medium', width: 1200 },
+  { label: 'Large', width: 1600 },
+  { label: 'Extra large', width: 1920 },
+];
+
 interface Props {
   settings: ExportSettings;
   onSettings: (s: ExportSettings) => void;
@@ -32,6 +39,9 @@ interface Props {
 export function ExportPanel(p: Props) {
   const { settings, onSettings, active, batch } = p;
   const [widthDraft, setWidthDraft] = useState<string | null>(null);
+  const [editingCustom, setEditingCustom] = useState<boolean | null>(null);
+  const savedIsCustom = !WIDTH_CHOICES.some(({ width }) => width === settings.maxWidth);
+  const showCustom = editingCustom ?? savedIsCustom;
   const draftWidth = widthDraft === null ? null : parseExportWidth(widthDraft);
   const invalidWidth = widthDraft !== null && draftWidth === null;
   const commitWidth = () => {
@@ -41,6 +51,7 @@ export function ExportPanel(p: Props) {
   };
   const selectPreset = (id: ExportSettings['preset']) => {
     setWidthDraft(null);
+    setEditingCustom(false);
     onSettings(applyPreset(id));
   };
   const entry = active?.entry ?? null;
@@ -128,41 +139,78 @@ export function ExportPanel(p: Props) {
         </>
       ) : (
         <div className="field">
-          <label className="label" htmlFor="max-width">
-            Max width <span className="muted">(px, never upscales)</span>
-          </label>
-          <div className="maxw-row">
-            <input
-              id="max-width"
-              className="input mono"
-              type="number"
-              inputMode="numeric"
-              min={MIN_EXPORT_WIDTH}
-              max={MAX_EXPORT_WIDTH}
-              step={1}
-              value={widthDraft ?? settings.maxWidth}
-              aria-invalid={invalidWidth || undefined}
-              aria-describedby={invalidWidth ? 'width-error' : 'width-help'}
-              onChange={(e) => setWidthDraft(e.currentTarget.value)}
-              onBlur={commitWidth}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  commitWidth();
-                } else if (e.key === 'Escape' && widthDraft !== null) {
-                  e.preventDefault();
-                  setWidthDraft(null);
-                }
-              }}
-            />
+          <span className="label" id="width-choices-label">Image width</span>
+          <div className="width-choices" role="group" aria-labelledby="width-choices-label">
+            {WIDTH_CHOICES.map(({ label, width }) => {
+              const selected = !showCustom && width === settings.maxWidth;
+              return (
+                <button
+                  key={width}
+                  type="button"
+                  className={`preset width-choice${selected ? ' is-on' : ''}`}
+                  aria-pressed={selected}
+                  data-testid={`width-${width}`}
+                  onClick={() => {
+                    setWidthDraft(null);
+                    setEditingCustom(false);
+                    if (width !== settings.maxWidth) onSettings({ ...settings, maxWidth: width });
+                  }}
+                >
+                  <span className="preset-name">{label}</span>
+                  <span className="preset-spec">{width.toLocaleString('en-US')} px</span>
+                </button>
+              );
+            })}
           </div>
-          {invalidWidth ? (
-            <p className="small error-text" id="width-error" role="status">
-              Enter a whole number from 16 to 8,000 px. Exports still use {settings.maxWidth.toLocaleString('en-US')} px.
-            </p>
-          ) : (
-            <p className="small muted" id="width-help">Press Enter or leave the field to apply.</p>
-          )}
+          <p className="small muted width-note">Smaller images aren’t enlarged.</p>
+          <button
+            type="button"
+            className={`preset width-custom${showCustom || savedIsCustom ? ' is-on' : ''}`}
+            aria-expanded={showCustom}
+            aria-controls="custom-width-panel"
+            onClick={() => {
+              if (showCustom) setWidthDraft(null);
+              setEditingCustom(!showCustom);
+            }}
+            data-testid="width-custom"
+          >
+            Custom width{savedIsCustom ? ` · ${settings.maxWidth.toLocaleString('en-US')} px` : ''}
+          </button>
+          <div id="custom-width-panel" hidden={!showCustom}>
+            <label className="label" htmlFor="max-width">Max width (px)</label>
+            <div className="maxw-row">
+              <input
+                id="max-width"
+                className="input mono"
+                type="number"
+                inputMode="numeric"
+                min={MIN_EXPORT_WIDTH}
+                max={MAX_EXPORT_WIDTH}
+                step={1}
+                value={widthDraft ?? settings.maxWidth}
+                aria-invalid={invalidWidth || undefined}
+                aria-describedby={invalidWidth ? 'width-error' : 'width-help'}
+                onChange={(e) => setWidthDraft(e.currentTarget.value)}
+                onBlur={commitWidth}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitWidth();
+                  } else if (e.key === 'Escape' && widthDraft !== null) {
+                    e.preventDefault();
+                    setWidthDraft(null);
+                  }
+                }}
+              />
+            </div>
+            {invalidWidth ? (
+              <p className="small error-text" id="width-error" role="status">
+                Enter a whole number from 16 to 8,000 px. Exports still use {settings.maxWidth.toLocaleString('en-US')} px.
+              </p>
+            ) : (
+              <p className="small muted" id="width-help">Press Enter or leave the field to apply.</p>
+            )}
+          </div>
         </div>
       )}
 

@@ -26,6 +26,7 @@ test('rejects invalid widths without changing the preview or saved export width'
   await page.goto('/');
   await page.getByTestId('preset-whatsapp').click();
   await page.getByTestId('file-input').setInputFiles(fixture);
+  await page.getByTestId('width-custom').click();
   const width = page.locator('#max-width');
   const error = page.locator('#width-error');
   await expect(page.getByTestId('out-dims')).toContainText('1600 ×');
@@ -69,6 +70,7 @@ test('unavailable browser storage does not prevent changing settings', async ({ 
   });
   await page.goto('/');
   await expect(page.getByTestId('preset-portfolio')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('width-custom').click();
   await page.locator('#max-width').fill('1000');
   await expect(page.locator('#max-width')).toHaveValue('1000');
   await page.getByTestId('preset-reel').click();
@@ -81,6 +83,7 @@ test('distinguishes a crop at the target width from a narrower crop', async ({ p
   await page.getByTestId('file-input').setInputFiles(fixture);
   await page.locator('label:has(input[name=aspect][value="1:1"])').click();
   const crop = (await page.getByTestId('crop-stage').getAttribute('data-crop'))!.split(',').map(Number);
+  await page.getByTestId('width-custom').click();
   const width = page.locator('#max-width');
   await width.fill(String(crop[2]));
   await width.press('Enter');
@@ -91,4 +94,29 @@ test('distinguishes a crop at the target width from a narrower crop', async ({ p
   await width.fill(String(crop[2] - 1));
   await width.press('Enter');
   await expect(page.getByTestId('native-width-note')).toHaveCount(0);
+});
+
+test('quick widths apply without typing and persist per browser', async ({ page }) => {
+  await page.goto('/');
+  const custom = page.getByTestId('width-custom');
+  const field = page.locator('#max-width');
+  await expect(page.getByTestId('width-1920')).toHaveAttribute('aria-pressed', 'true');
+  await expect(field).toBeHidden();
+  await page.getByTestId('file-input').setInputFiles(fixture);
+  await page.getByRole('button', { name: 'Small 800 px' }).click();
+  await expect(page.getByTestId('out-dims')).toHaveText('800 × 350');
+  await expect(page.getByTestId('width-800')).toHaveAttribute('aria-pressed', 'true');
+  await expect(field).toBeHidden();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-one').click()]);
+  expect(download.suggestedFilename()).toBe('wide-dashboard_original_800x350.webp');
+  await page.reload();
+  await expect(page.getByTestId('width-800')).toHaveAttribute('aria-pressed', 'true');
+  await custom.click();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue('800');
+  await page.getByTestId('width-1200').click();
+  await expect(field).toBeHidden();
+  await expect(page.getByTestId('width-1200')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('preset-whatsapp').click();
+  await expect(page.getByTestId('width-1600')).toHaveAttribute('aria-pressed', 'true');
 });

@@ -58,6 +58,8 @@ test('Reel Cover: exact 1080 × 1920, focal point, consent before enlarging, siz
   await page.getByTestId('preset-reel').click();
   await expect(page.getByTestId('preset-reel')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('locked-size')).toContainText('1,080 × 1,920 px');
+  await expect(page.getByTestId('width-custom')).toHaveCount(0);
+  await expect(page.getByTestId('width-1200')).toHaveCount(0);
   await expect(page.locator('#max-width')).toHaveCount(0); // size is locked, not editable
   await expect(page.getByTestId('format-jpeg')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#quality')).toHaveValue('82');
