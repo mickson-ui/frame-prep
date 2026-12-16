@@ -28,19 +28,31 @@ export interface ZipEntry {
   data: Uint8Array;
 }
 
+const LOCAL_HEADER_BYTES = 30;
+const CENTRAL_HEADER_BYTES = 46;
+const END_BYTES = 22;
+const UTF8 = new TextEncoder();
+
+/** Exact archive size for the STORE writer below, including both UTF-8 filenames. */
+export function zipByteLength(entries: readonly { name: string; bytes: number }[]): number {
+  return entries.reduce(
+    (size, entry) => size + entry.bytes + LOCAL_HEADER_BYTES + CENTRAL_HEADER_BYTES + 2 * UTF8.encode(entry.name).length,
+    END_BYTES,
+  );
+}
+
 export function createZip(entries: ZipEntry[], now = new Date()): Blob {
-  const enc = new TextEncoder();
   const { time, date } = dosDateTime(now);
   const parts: BlobPart[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
 
   for (const e of entries) {
-    const name = enc.encode(e.name);
+    const name = UTF8.encode(e.name);
     const crc = crc32(e.data);
     const size = e.data.length;
 
-    const local = new DataView(new ArrayBuffer(30));
+    const local = new DataView(new ArrayBuffer(LOCAL_HEADER_BYTES));
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(4, 20, true); // version needed
     local.setUint16(6, 0x0800, true); // UTF-8 names
@@ -67,14 +79,14 @@ export function createZip(entries: ZipEntry[], now = new Date()): Blob {
     cd.setUint32(24, size, true);
     cd.setUint16(28, name.length, true);
     cd.setUint32(42, offset, true);
-    new Uint8Array(cd.buffer).set(name, 46);
+    new Uint8Array(cd.buffer).set(name, CENTRAL_HEADER_BYTES);
     central.push(new Uint8Array(cd.buffer));
 
-    offset += 30 + name.length + size;
+    offset += LOCAL_HEADER_BYTES + name.length + size;
   }
 
   const cdSize = central.reduce((s, c) => s + c.length, 0);
-  const end = new DataView(new ArrayBuffer(22));
+  const end = new DataView(new ArrayBuffer(END_BYTES));
   end.setUint32(0, 0x06054b50, true);
   end.setUint16(8, entries.length, true);
   end.setUint16(10, entries.length, true);

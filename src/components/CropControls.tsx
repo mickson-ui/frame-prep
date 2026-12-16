@@ -6,14 +6,15 @@ interface Props {
   onChange: (crop: CropState) => void;
   /** Reel Cover: aspect is locked to 9:16 and the crop always fills the frame. */
   reel?: boolean;
+  custom?: { w: number; h: number };
 }
 
-export function CropControls({ item, onChange, reel = false }: Props) {
+export function CropControls({ item, onChange, reel = false, custom }: Props) {
   const ready = item?.status === 'ready';
   const crop = item?.crop ?? DEFAULT_CROP;
   const w = item?.width || 1;
   const h = item?.height || 1;
-  const zMax = ready ? maxZoom(crop.aspect, w, h) : 1;
+  const zMax = ready ? maxZoom(crop.aspect, w, h, crop.customRatio) : 1;
   const range = panRange(crop, w, h);
   const set = (c: CropState) => onChange(normalizeCrop(c, w, h));
 
@@ -23,12 +24,16 @@ export function CropControls({ item, onChange, reel = false }: Props) {
   return (
     <section className="panel-section" aria-labelledby="crop-title">
       <h2 className="section-title" id="crop-title">
-        {reel ? 'Reel Cover crop' : 'Crop'}
+        {reel ? 'Reel Cover crop' : custom ? 'Custom-size crop' : 'Crop'}
       </h2>
       {reel ? (
         <p className="small muted reel-note" data-testid="reel-note">
           9:16, filling 1,080 × 1,920 without stretching. Drag the frame or use the sliders to move the focal point. This
           crop is separate: your other crops are kept.
+        </p>
+      ) : custom ? (
+        <p className="small muted reel-note">
+          Fills {custom.w.toLocaleString('en-US')} × {custom.h.toLocaleString('en-US')} px without stretching. Adjust this crop without changing your other crops.
         </p>
       ) : (
       <fieldset className="aspect-group" disabled={!ready}>
@@ -101,7 +106,7 @@ export function CropControls({ item, onChange, reel = false }: Props) {
         </div>
       </div>
 
-      <button type="button" className="btn btn-block" disabled={!ready} onClick={() => set(reel ? REEL_CROP : DEFAULT_CROP)}>
+      <button type="button" className="btn btn-block" disabled={!ready} onClick={() => set(reel ? REEL_CROP : { ...DEFAULT_CROP, customRatio: crop.customRatio })}>
         Reset crop
       </button>
     </section>

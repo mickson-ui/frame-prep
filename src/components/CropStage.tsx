@@ -188,7 +188,7 @@ export function CropStage({ item, onChange }: Props) {
         next = { ...crop, zoom: crop.zoom / 1.1 };
         break;
       case '0':
-        next = { ...DEFAULT_CROP, aspect: crop.aspect };
+        next = { ...DEFAULT_CROP, aspect: crop.aspect, customRatio: crop.customRatio };
         break;
     }
     if (next) {
@@ -205,7 +205,7 @@ export function CropStage({ item, onChange }: Props) {
         tabIndex={0}
         role="application"
         aria-roledescription="crop area"
-        aria-label={`Crop of ${item.name}: ${rect.w} by ${rect.h} pixels at ${rect.x}, ${rect.y}. Arrow keys move, Shift for larger steps, plus and minus zoom, 0 resets.`}
+        aria-label={`Crop of ${item.name}: ${Math.round(rect.w)} by ${Math.round(rect.h)} pixels at ${Math.round(rect.x)}, ${Math.round(rect.y)}. Arrow keys move, Shift for larger steps, plus and minus zoom, 0 resets.`}
         aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0"
         data-testid="crop-stage"
         data-crop={`${rect.x},${rect.y},${rect.w},${rect.h}`}

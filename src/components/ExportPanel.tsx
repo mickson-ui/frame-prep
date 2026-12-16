@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { OutputSize, Rect } from '../lib/crop';
 import { formatBytes, sizeChange } from '../lib/render';
 import type { BatchSummary } from '../App';
-import { MAX_EXPORT_WIDTH, MIN_EXPORT_WIDTH, parseExportWidth } from '../lib/exportSettings';
-import { FORMATS, PRESETS, applyPreset, isEdited, presetById } from '../lib/presets';
+import { MAX_EXPORT_WIDTH, MIN_EXPORT_WIDTH, parseExactSize, parseExportWidth } from '../lib/exportSettings';
+import { CUSTOM_DEFAULT, FORMATS, PRESETS, applyPreset, isEdited, presetById } from '../lib/presets';
 import type { EncodeEntry, ExportSettings } from '../types';
 
 const WIDTH_CHOICES = [
@@ -30,6 +30,8 @@ interface Props {
   } | null;
   onAllowUpscale: (allow: boolean) => void;
   batch: BatchSummary;
+  skipLarger: boolean;
+  onSkipLarger: (skip: boolean) => void;
   busy: boolean;
   zipError: string | null;
   onDownloadOne: () => void;
@@ -38,6 +40,7 @@ interface Props {
 
 export function ExportPanel(p: Props) {
   const { settings, onSettings, active, batch } = p;
+  const [sizeDraft, setSizeDraft] = useState<{ w: string; h: string } | null>(null);
   const [widthDraft, setWidthDraft] = useState<string | null>(null);
   const [editingCustom, setEditingCustom] = useState<boolean | null>(null);
   const savedIsCustom = !WIDTH_CHOICES.some(({ width }) => width === settings.maxWidth);
@@ -50,17 +53,24 @@ export function ExportPanel(p: Props) {
     setWidthDraft(null);
   };
   const selectPreset = (id: ExportSettings['preset']) => {
+    setSizeDraft(null);
     setWidthDraft(null);
     setEditingCustom(false);
     onSettings(applyPreset(id));
   };
   const entry = active?.entry ?? null;
   const activeReady = !!entry && entry.status === 'ok';
-  const allEncoded = batch.ready > 0 && batch.encoded + batch.failed === batch.ready && batch.encoded > 0;
+  const settled = !batch.loading && batch.encoded + batch.failed === batch.ready;
+  const canZip = settled && batch.included > 0;
   const fmt = FORMATS[settings.format];
   const preset = presetById(settings.preset);
   const edited = isEdited(settings);
   const exact = preset.exact;
+  const custom = settings.preset === 'custom';
+  const size = settings.customSize ?? CUSTOM_DEFAULT;
+  const sizeInputs = sizeDraft ?? { w: String(size.w), h: String(size.h) };
+  const draftSize = parseExactSize(sizeInputs.w, sizeInputs.h);
+  const invalidSize = sizeDraft !== null && !draftSize;
   const change = active && activeReady ? sizeChange(active.original.bytes, entry.blob.size) : null;
   const saved = batch.originalBytes - batch.totalBytes;
 
@@ -95,7 +105,7 @@ export function ExportPanel(p: Props) {
           </>
         ) : (
           <>
-            {exact
+            {custom ? 'Custom size uses a separate crop for each image.' : exact
               ? 'Reel Cover uses its own 9:16 crop for each image. Your other crops are kept.'
               : 'Presets change format, size and quality only. Your crops stay as they are.'}
           </>
@@ -117,26 +127,39 @@ export function ExportPanel(p: Props) {
               {exact.w.toLocaleString('en-US')} × {exact.h.toLocaleString('en-US')} px <span className="muted">· locked</span>
             </p>
           </div>
-          <div className="field">
-            <span className="label" id="format-label">
-              Format
-            </span>
-            <div className="segmented" role="group" aria-labelledby="format-label">
-              {(preset.formats ?? [preset.format]).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className={settings.format === f ? 'is-on' : ''}
-                  aria-pressed={settings.format === f}
-                  onClick={() => onSettings({ ...settings, format: f })}
-                  data-testid={`format-${f}`}
-                >
-                  {FORMATS[f].label}
-                </button>
-              ))}
-            </div>
-          </div>
         </>
+      ) : custom ? (
+        <form className="field" onSubmit={(e) => {
+          e.preventDefault();
+          if (!draftSize) return;
+          onSettings({ ...settings, customSize: draftSize });
+          setSizeDraft(null);
+        }}>
+          <div className="field-row">
+            {(['w', 'h'] as const).map((dimension) => (
+              <div className="field" key={dimension}>
+                <label className="label" htmlFor={`exact-${dimension}`}>{dimension === 'w' ? 'Width (px)' : 'Height (px)'}</label>
+                <input
+                  id={`exact-${dimension}`}
+                  className="input mono exact-input"
+                  inputMode="numeric"
+                  value={sizeInputs[dimension]}
+                  aria-invalid={invalidSize || undefined}
+                  aria-describedby="exact-help"
+                  onChange={(e) => setSizeDraft({ ...sizeInputs, [dimension]: e.currentTarget.value })}
+                />
+              </div>
+            ))}
+          </div>
+          <p className={`small ${invalidSize ? 'error-text' : 'muted'}`} id="exact-help" role="status">
+            {invalidSize ? 'Use whole numbers from 16 to 8,000 px, with at most 16 million pixels total.' : 'The crop fills these dimensions without stretching.'}
+            {' '}Applied: {size.w.toLocaleString('en-US')} × {size.h.toLocaleString('en-US')} px.
+          </p>
+          <button type="submit" className="btn btn-block" disabled={!draftSize || sizeDraft === null}>
+            Apply size
+          </button>
+          {sizeDraft !== null && <button type="button" className="link-btn" onClick={() => setSizeDraft(null)}>Discard size edits</button>}
+        </form>
       ) : (
         <div className="field">
           <span className="label" id="width-choices-label">Image width</span>
@@ -215,6 +238,28 @@ export function ExportPanel(p: Props) {
       )}
 
       <div className="field">
+        <span className="label" id="format-label">
+          Format
+        </span>
+        <div className="segmented" role="group" aria-labelledby="format-label">
+          {(preset.formats ?? [preset.format]).map((f) => (
+            <button
+              key={f}
+              type="button"
+              className={settings.format === f ? 'is-on' : ''}
+              aria-pressed={settings.format === f}
+              onClick={() => onSettings({ ...settings, format: f })}
+              data-testid={`format-${f}`}
+            >
+              {FORMATS[f].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {settings.format === 'png' ? (
+        <p className="small muted" data-testid="png-note">PNG keeps transparency and uses lossless compression. Files can be larger.</p>
+      ) : (
+      <div className="field">
         <label className="label" htmlFor="quality">
           Quality <span className="mono muted">{Math.round(settings.quality * 100)}</span>
         </label>
@@ -228,6 +273,7 @@ export function ExportPanel(p: Props) {
           onChange={(e) => onSettings({ ...settings, quality: Number(e.target.value) / 100 })}
         />
       </div>
+      )}
 
       <div className="result" aria-live="polite" data-testid="active-result">
         {active ? (
@@ -271,7 +317,7 @@ export function ExportPanel(p: Props) {
             {active.upscale && (
               <div className="upscale-box" data-testid="upscale-warning">
                 <p className="small warn-text">
-                  Crop is {active.crop.w} × {active.crop.h} px, so it will be enlarged {active.upscale.toFixed(2)}× to{' '}
+                  Crop is {Math.round(active.crop.w)} × {Math.round(active.crop.h)} px, so it will be enlarged {active.upscale.toFixed(2)}× to{' '}
                   {active.out.w.toLocaleString('en-US')} × {active.out.h.toLocaleString('en-US')} and may look soft.
                 </p>
                 <label className="check small">
@@ -299,44 +345,80 @@ export function ExportPanel(p: Props) {
       <button
         type="button"
         className="btn btn-primary btn-block"
-        disabled={!activeReady}
+        disabled={!activeReady || (custom && sizeDraft !== null)}
         onClick={p.onDownloadOne}
         data-testid="download-one"
       >
         Download {fmt.label}
       </button>
+      <label className="check small zip-option">
+        <input
+          type="checkbox"
+          checked={p.skipLarger}
+          disabled={p.busy}
+          onChange={(e) => p.onSkipLarger(e.target.checked)}
+          aria-describedby="zip-option-hint"
+          data-testid="skip-larger"
+        />
+        Skip larger exports in ZIP
+      </label>
+      <p className="muted small" id="zip-option-hint">
+        Leaves out exports bigger than their originals. Single downloads aren’t affected.
+      </p>
       <button
         type="button"
         className="btn btn-block"
         // Not disabled while busy, so focus can return here after the prompt; clicks are ignored meanwhile.
-        disabled={!allEncoded}
+        disabled={!canZip || (custom && sizeDraft !== null)}
         aria-disabled={p.busy || undefined}
         onClick={p.onDownloadZip}
         data-testid="download-zip"
+        data-zip-bytes={canZip ? batch.zipBytes : undefined}
       >
-        {batch.ready === 0
-          ? 'Download all as ZIP'
-          : allEncoded
-            ? `Download all as ZIP · ${batch.encoded} file${batch.encoded === 1 ? '' : 's'} · ${formatBytes(batch.totalBytes)}`
-            : `Encoding ${batch.encoded + batch.failed} of ${batch.ready}…`}
+        {batch.loading
+          ? 'Reading images…'
+          : !settled
+            ? `Encoding ${batch.encoded + batch.failed} of ${batch.ready}…`
+            : canZip
+              ? `${batch.skipped.length ? 'Download ZIP' : 'Download all as ZIP'} · ${batch.included} file${batch.included === 1 ? '' : 's'} · ${formatBytes(batch.zipBytes)}`
+              : batch.skipped.length
+                ? 'No files to include in ZIP'
+                : 'Download all as ZIP'}
       </button>
       {batch.encoded > 0 && (
         <div className="batch-summary small" data-testid="batch-summary" aria-live="polite">
-          <p>
-            <span className="mono" data-testid="batch-original" data-bytes={batch.originalBytes}>
-              {formatBytes(batch.originalBytes)}
-            </span>{' '}
-            originals →{' '}
-            <span className="mono" data-testid="batch-export" data-bytes={batch.totalBytes}>
-              {formatBytes(batch.totalBytes)}
-            </span>{' '}
-            exported ({batch.encoded} file{batch.encoded === 1 ? '' : 's'})
-          </p>
-          <p className={saved >= 0 ? '' : 'warn-text'} data-testid="batch-saving">
-            {saved >= 0
-              ? `Saved ${formatBytes(saved)} (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`
-              : `Exports are ${formatBytes(-saved)} bigger than the originals (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`}
-          </p>
+          {batch.included > 0 && (
+            <>
+              <p>
+                <span className="mono" data-testid="batch-original" data-bytes={batch.originalBytes}>
+                  {formatBytes(batch.originalBytes)}
+                </span>{' '}
+                originals →{' '}
+                <span className="mono" data-testid="batch-export" data-bytes={batch.totalBytes}>
+                  {formatBytes(batch.totalBytes)}
+                </span>{' '}
+                exported ({batch.included} file{batch.included === 1 ? '' : 's'})
+              </p>
+              <p className={saved >= 0 ? '' : 'warn-text'} data-testid="batch-saving">
+                {saved >= 0
+                  ? `Saved ${formatBytes(saved)} (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`
+                  : `Exports are ${formatBytes(-saved)} bigger than the originals (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`}
+              </p>
+            </>
+          )}
+          {batch.skipped.length > 0 && (
+            <div className="warn-text" data-testid="batch-skipped">
+              <p>
+                {batch.skipped.length} {batch.skipped.length === 1 ? 'export left out' : 'exports left out'} of the ZIP:
+              </p>
+              <ul>
+                {batch.skipped.map(({ id, filename }) => <li key={id}>{filename}</li>)}
+              </ul>
+              {!canZip && settled && (
+                <p>Turn off “Skip larger exports in ZIP” or change your export settings to include files.</p>
+              )}
+            </div>
+          )}
           {batch.bigger.length > 0 && (
             <p className="warn-text" data-testid="batch-bigger">
               {batch.bigger.length} file{batch.bigger.length === 1 ? '' : 's'} got bigger than the original:{' '}

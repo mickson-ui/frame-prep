@@ -1,3 +1,4 @@
+import type { ExportFormat } from './presets';
 import type { Rect } from './crop';
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement {
@@ -193,7 +194,18 @@ export async function encodeJPEG(canvas: HTMLCanvasElement, quality: number): Pr
   return { blob: await stripJpegExif(blob), encoder: 'native' };
 }
 
-export type Format = 'jpeg' | 'webp';
+export async function encodePNG(canvas: HTMLCanvasElement): Promise<Encoded> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('The browser could not encode this image (it may exceed the canvas size limit).');
+  const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  const head = new Uint8Array(await blob.slice(0, signature.length).arrayBuffer());
+  if (blob.type !== 'image/png' || !signature.every((b, i) => head[i] === b)) {
+    throw new EncodeFormatError('PNG', 'a file without a valid PNG type and signature');
+  }
+  return { blob, encoder: 'native' };
+}
+
+export type Format = ExportFormat;
 export const JPEG_BACKGROUND = '#ffffff';
 
 /** Render + encode through one path. JPG is flattened onto white; WebP keeps alpha. */
@@ -202,6 +214,7 @@ export function renderForFormat(src: CanvasImageSource, rect: Rect, outW: number
 }
 
 export function encodeImage(canvas: HTMLCanvasElement, format: Format, quality: number): Promise<Encoded> {
+  if (format === 'png') return encodePNG(canvas);
   return format === 'jpeg' ? encodeJPEG(canvas, quality) : encodeWebP(canvas, quality);
 }
 

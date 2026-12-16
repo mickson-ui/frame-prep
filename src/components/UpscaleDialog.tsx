@@ -15,6 +15,7 @@ export type ConsentRequest =
 interface Props {
   request: ConsentRequest;
   target: { w: number; h: number };
+  custom?: boolean;
   onResolve: (choice: 'enlarge' | 'skip' | 'choose' | 'cancel') => void;
 }
 
@@ -25,7 +26,7 @@ const fmt = (n: number) => n.toLocaleString('en-US');
  * Nothing is saved unless "Enlarge…" is chosen. Opens with focus on Cancel, so
  * Enter alone never approves; Esc cancels; Tab stays inside the dialog.
  */
-export function UpscaleDialog({ request, target, onResolve }: Props) {
+export function UpscaleDialog({ request, target, custom, onResolve }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -44,16 +45,13 @@ export function UpscaleDialog({ request, target, onResolve }: Props) {
     if (e.key !== 'Tab') return;
     const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? []);
     if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    const at = document.activeElement;
-    if (e.shiftKey && (at === first || !ref.current?.contains(at))) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (at === last || !ref.current?.contains(at))) {
-      e.preventDefault();
-      first.focus();
-    }
+    // WebKit can skip dialog buttons during sequential navigation, depending on
+    // keyboard-access preferences. Cycle the visible choices inside the modal.
+    const at = items.findIndex((button) => button === document.activeElement);
+    const next = at < 0 ? (e.shiftKey ? items.length - 1 : 0)
+      : (at + (e.shiftKey ? -1 : 1) + items.length) % items.length;
+    e.preventDefault();
+    items[next].focus();
   };
   const n = request.images.length;
   const one = request.kind === 'one';
@@ -75,7 +73,7 @@ export function UpscaleDialog({ request, target, onResolve }: Props) {
         {title}
       </h2>
       <p>
-        Reel Cover is exactly {fmt(target.w)} × {fmt(target.h)} px. {one ? 'This crop is' : 'These crops are'} smaller, so
+        {custom ? 'Your chosen size is' : 'Reel Cover is exactly'} {fmt(target.w)} × {fmt(target.h)} px. {one ? 'This crop is' : 'These crops are'} smaller, so
         Frame Prep would have to enlarge {one ? 'it' : 'them'}. Enlarged images look soft.
       </p>
       <ul className="dialog-list" data-testid="upscale-list">
@@ -83,7 +81,7 @@ export function UpscaleDialog({ request, target, onResolve }: Props) {
           <li key={im.id}>
             <span className="dialog-name">{im.name}</span>
             <span className="mono small">
-              {fmt(im.rect.w)} × {fmt(im.rect.h)} → {fmt(target.w)} × {fmt(target.h)} · {im.factor.toFixed(2)}× larger
+              {fmt(Math.round(im.rect.w))} × {fmt(Math.round(im.rect.h))} → {fmt(target.w)} × {fmt(target.h)} · {im.factor.toFixed(2)}× larger
             </span>
           </li>
         ))}
