@@ -14,6 +14,8 @@ export const ASPECTS: { id: Aspect; label: string; tag: string }[] = [
 
 export interface CropState {
   aspect: Aspect;
+  /** Target ratio for a custom exact-size crop. */
+  customRatio?: number;
   /** 1 = largest crop of this aspect that fits the image. */
   zoom: number;
   /** Desired crop centre, normalised 0..1 of image width/height. */
@@ -56,35 +58,36 @@ function baseSize(r: number, w: number, h: number) {
   return w / h > r ? { w: h * r, h } : { w, h: w / r };
 }
 
-export function maxZoom(aspect: Aspect, w: number, h: number): number {
-  const b = baseSize(aspectRatio(aspect, w, h), w, h);
+export function maxZoom(aspect: Aspect, w: number, h: number, customRatio?: number): number {
+  const b = baseSize(customRatio ?? aspectRatio(aspect, w, h), w, h);
   return Math.max(1, Math.min(MAX_ZOOM, Math.min(b.w, b.h) / MIN_CROP_PX));
 }
 
 /** Integer crop size for a given aspect + zoom. */
-export function cropSize(aspect: Aspect, zoom: number, w: number, h: number) {
-  const r = aspectRatio(aspect, w, h);
-  const z = clamp(zoom, 1, maxZoom(aspect, w, h));
+export function cropSize(aspect: Aspect, zoom: number, w: number, h: number, customRatio?: number) {
+  const r = customRatio ?? aspectRatio(aspect, w, h);
+  const z = clamp(zoom, 1, maxZoom(aspect, w, h, customRatio));
   const b = baseSize(r, w, h);
+  if (customRatio !== undefined) return { w: b.w / z, h: b.h / z, zoom: z };
   const cw = clamp(Math.round(b.w / z), 1, w);
   const ch = clamp(Math.round(cw / r), 1, h);
   return { w: cw, h: ch, zoom: z };
 }
 
 export function cropRect(crop: CropState, w: number, h: number): Rect {
-  const s = cropSize(crop.aspect, crop.zoom, w, h);
-  const x = Math.round(clamp(crop.cx * w - s.w / 2, 0, w - s.w));
-  const y = Math.round(clamp(crop.cy * h - s.h / 2, 0, h - s.h));
-  return { x, y, w: s.w, h: s.h };
+  const s = cropSize(crop.aspect, crop.zoom, w, h, crop.customRatio);
+  const x = clamp(crop.cx * w - s.w / 2, 0, w - s.w);
+  const y = clamp(crop.cy * h - s.h / 2, 0, h - s.h);
+  return { x: crop.customRatio ? x : Math.round(x), y: crop.customRatio ? y : Math.round(y), w: s.w, h: s.h };
 }
 
 /** Clamp zoom and centre so the stored state always describes the visible rect. */
 export function normalizeCrop(crop: CropState, w: number, h: number): CropState {
-  const s = cropSize(crop.aspect, crop.zoom, w, h);
+  const s = cropSize(crop.aspect, crop.zoom, w, h, crop.customRatio);
   const hx = s.w / 2 / w;
   const hy = s.h / 2 / h;
   return {
-    aspect: crop.aspect,
+    ...crop,
     zoom: s.zoom,
     cx: hx >= 0.5 ? 0.5 : clamp(crop.cx, hx, 1 - hx),
     cy: hy >= 0.5 ? 0.5 : clamp(crop.cy, hy, 1 - hy),
@@ -93,7 +96,7 @@ export function normalizeCrop(crop: CropState, w: number, h: number): CropState 
 
 /** Pan range of the centre on each axis (0 when the crop spans that axis). */
 export function panRange(crop: CropState, w: number, h: number) {
-  const s = cropSize(crop.aspect, crop.zoom, w, h);
+  const s = cropSize(crop.aspect, crop.zoom, w, h, crop.customRatio);
   const hx = s.w / 2 / w;
   const hy = s.h / 2 / h;
   return { minX: hx, maxX: 1 - hx, minY: hy, maxY: 1 - hy, canX: w - s.w >= 1, canY: h - s.h >= 1 };

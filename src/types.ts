@@ -18,6 +18,8 @@ export interface Item {
   reelCrop: CropState;
   /** The user explicitly agreed to enlarge this image's Reel Cover crop. Cleared when that crop changes. */
   allowUpscale: boolean;
+  customCrop?: CropState;
+  approvedCustomJob?: string;
 }
 
 export type { ExportSettings } from './lib/presets';

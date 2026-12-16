@@ -4,11 +4,11 @@ import { CropStage } from './components/CropStage';
 import { ExportPanel } from './components/ExportPanel';
 import { ImageStrip, type StripInfo } from './components/ImageStrip';
 import { PreviewStage } from './components/PreviewStage';
-import { cropRect, DEFAULT_CROP, exactOutput, exactSourceRect, outputSize, REEL_CROP, type CropState, type OutputSize, type Rect } from './lib/crop';
+import { cropRect, DEFAULT_CROP, exactOutput, exactSourceRect, normalizeCrop, outputSize, REEL_CROP, type CropState, type OutputSize, type Rect } from './lib/crop';
 import { ACCEPT_ATTR, decodeFile } from './lib/load';
 import { buildExportNames, zipName } from './lib/names';
 import { WebPUnsupportedError, downloadBlob, encodeImage, formatBytes, renderForFormat } from './lib/render';
-import { FORMATS, REEL, presetById } from './lib/presets';
+import { CUSTOM_DEFAULT, FORMATS, REEL, presetById } from './lib/presets';
 import { loadExportSettings, saveExportSettings } from './lib/exportSettings';
 import { aspectTag } from './lib/names';
 import { UpscaleDialog, type ConsentRequest } from './components/UpscaleDialog';
@@ -43,6 +43,12 @@ export interface BatchSummary {
   failures: { name: string; message: string }[];
   needsConsent: number;
 }
+
+const customCropFor = (item: Item, size: { w: number; h: number }) =>
+  normalizeCrop({ ...(item.customCrop ?? DEFAULT_CROP), customRatio: size.w / size.h }, item.width || 1, item.height || 1);
+
+const enlargementAllowed = (item: Item, job: Job) =>
+  job.tag === 'custom' ? item.approvedCustomJob === job.key : item.allowUpscale;
 
 const VIEWS: { id: ViewMode; label: string }[] = [
   { id: 'crop', label: 'Crop' },
@@ -134,20 +140,19 @@ export default function App() {
   );
 
   const reelMode = settings.preset === 'reel';
-  const cropFor = (i: Item) => (reelMode ? i.reelCrop : i.crop);
+  const customSize = settings.preset === 'custom' ? settings.customSize ?? CUSTOM_DEFAULT : null;
+  const cropFor = (i: Item) => customSize ? customCropFor(i, customSize) : reelMode ? i.reelCrop : i.crop;
   // In Reel Cover mode the editor works on the separate reelCrop, so the regular crop is never touched.
   // Changing a Reel crop withdraws any earlier consent to enlarge it.
   const setCrop = useCallback(
     (id: string, crop: CropState) => {
       setItems((prev) =>
-        prev.map((p) => (p.id !== id ? p : reelMode ? { ...p, reelCrop: crop, allowUpscale: false } : { ...p, crop })),
+        prev.map((p) => (p.id !== id ? p : reelMode ? { ...p, reelCrop: crop, allowUpscale: false } : customSize ? { ...p, customCrop: crop, approvedCustomJob: undefined } : { ...p, crop })),
       );
     },
-    [reelMode],
+    [reelMode, customSize],
   );
-  const setAllowUpscale = useCallback((ids: string[], allow: boolean) => {
-    setItems((prev) => prev.map((p) => (ids.includes(p.id) ? { ...p, allowUpscale: allow } : p)));
-  }, []);
+
 
   // Drop anywhere in the window.
   useEffect(() => {
@@ -191,7 +196,14 @@ export default function App() {
       items
         .filter((i) => i.status === 'ready')
         .map((i): Job => {
-          const tail = `|q${settings.quality.toFixed(2)}|${settings.format}`;
+          const tail = `|q${settings.format === 'png' ? '-' : settings.quality.toFixed(2)}|${settings.format}`;
+          if (settings.preset === 'custom') {
+            const { w, h } = settings.customSize ?? CUSTOM_DEFAULT;
+            const rect = cropRect(customCropFor(i, { w, h }), i.width, i.height);
+            const out = exactOutput(rect, w, h);
+            const key = `custom|${rect.x},${rect.y},${rect.w},${rect.h}|${w}x${h}${tail}`;
+            return { id: i.id, rect, src: rect, out, key, tag: 'custom', upscale: out.upscale ?? null };
+          }
           if (settings.preset === 'reel') {
             const rect = cropRect(i.reelCrop, i.width, i.height);
             const { w, h } = REEL.exact!;
@@ -221,6 +233,13 @@ export default function App() {
       ),
     [items, jobs, settings.format],
   );
+
+  const setAllowUpscale = (ids: string[], allow: boolean) => {
+    const keys = new Map(jobs.filter((j) => j.tag === 'custom').map((j) => [j.id, j.key]));
+    setItems((prev) => prev.map((p) => !ids.includes(p.id) ? p : keys.has(p.id)
+      ? { ...p, approvedCustomJob: allow ? keys.get(p.id) : undefined }
+      : { ...p, allowUpscale: allow }));
+  };
 
   // ---------- Background encoding (active image first) ----------
   const generation = useRef(0);
@@ -272,7 +291,7 @@ export default function App() {
     const b: BatchSummary = { ready: jobs.length, encoded: 0, failed: 0, totalBytes: 0, originalBytes: 0, bigger: [], failures: [], needsConsent: 0 };
     for (const j of jobs) {
       const it = items.find((i) => i.id === j.id)!;
-      if (j.upscale && !it.allowUpscale) b.needsConsent++;
+      if (j.upscale && !enlargementAllowed(it, j)) b.needsConsent++;
       const e = encoded[j.id];
       if (!e || e.key !== j.key) continue;
       if (e.status === 'ok') {
@@ -303,7 +322,7 @@ export default function App() {
   }
 
   const [consent, setConsent] = useState<ConsentRequest | null>(null);
-  const needsConsent = (j: Job) => !!j.upscale && !items.find((i) => i.id === j.id)?.allowUpscale;
+  const needsConsent = (j: Job) => !!j.upscale && !enlargementAllowed(items.find((i) => i.id === j.id)!, j);
 
   const saveOne = (job: Job) => {
     const e = entryFor(job);
@@ -482,12 +501,13 @@ export default function App() {
         <CropControls
           item={active ? { ...active, crop: cropFor(active) } : null}
           reel={reelMode}
+          custom={customSize ?? undefined}
           onChange={(c) => active && setCrop(active.id, c)}
         />
         <ExportPanel
           settings={settings}
           onSettings={setSettings}
-          encoderError={encoderError}
+          encoderError={settings.format === 'webp' ? encoderError : null}
           active={
             active && activeJob
               ? {
@@ -498,7 +518,7 @@ export default function App() {
                   original: { w: active.width, h: active.height, bytes: active.bytes },
                   crop: activeJob.rect,
                   upscale: activeJob.upscale,
-                  allowUpscale: active.allowUpscale,
+                  allowUpscale: enlargementAllowed(active, activeJob),
                 }
               : null
           }
@@ -511,7 +531,7 @@ export default function App() {
         />
       </div>
 
-      {consent && <UpscaleDialog request={consent} target={REEL.exact!} onResolve={resolveConsent} />}
+      {consent && <UpscaleDialog request={consent} target={customSize ?? REEL.exact!} custom={!!customSize} onResolve={resolveConsent} />}
 
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">

@@ -1,6 +1,6 @@
 # Frame Prep
 
-**Crop a batch of screenshots, see how each will sit in a portfolio case study, then download the exact JPG or WebP you previewed.** Frame Prep runs in the browser. It never uploads your images or changes the originals.
+**Crop a batch of screenshots, see how each will sit in a portfolio case study, then download the exact JPG, WebP or PNG you previewed.** Frame Prep runs in the browser. It never uploads your images or changes the originals.
 
 ## How to use it
 
@@ -12,7 +12,9 @@
    - **Portfolio:** WebP, max width 1,920 px.
    - **Reel Cover:** exactly 1,080 × 1,920 px. JPG by default, WebP optional.
 
-   All presets start at quality 82. WhatsApp and Portfolio never upscale, and you can pick Small, Medium, Large, or Extra large below the presets, or enter a different size under **Custom width**. **Reset** returns to the preset's values. Switching presets never changes your crops.
+   - **Custom size:** enter an exact width and height, then select **Apply size**. The crop fills the frame without stretching and is separate from your other crops. Each side can be 16 to 8,000 px, with a 16 million pixel total limit. Enlargement still needs your agreement.
+
+   **PNG** preserves transparency and has no quality slider. It’s available in WhatsApp, Portfolio and Custom size as an optional format. Choose it for lossless screenshots, not necessarily smaller downloads. JPG and WebP start at quality 82. WhatsApp and Portfolio never upscale, and you can pick Small, Medium, Large, or Extra large below the presets, or enter a different size under **Custom width**. **Reset** returns to the preset's values. Switching presets never changes your crops.
 
    Reel Cover keeps its own 9:16 crop for each image, so your other crops stay as they are. The crop always fills the frame and is never stretched. Drag it or use the focal-point sliders to choose what stays in view. If a crop is smaller than 1,080 × 1,920, Frame Prep says how much it would be enlarged. It saves nothing until you agree: enlarge, choose another image, leave it out of the ZIP, or cancel. Changing that crop withdraws your agreement.
 
