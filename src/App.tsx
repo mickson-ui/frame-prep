@@ -13,6 +13,7 @@ import { loadExportSettings, saveExportSettings } from './lib/exportSettings';
 import { aspectTag } from './lib/names';
 import { UpscaleDialog, type ConsentRequest } from './components/UpscaleDialog';
 import { createZip, zipByteLength } from './lib/zip';
+import { planZipNames, type ZipNaming } from './lib/zipNames';
 import { PREVIEW_LAYOUTS, type PreviewMode } from './lib/display';
 import type { EncodeEntry, ExportSettings, Item, ViewMode } from './types';
 
@@ -46,6 +47,12 @@ export interface BatchSummary {
   bigger: string[];
   failures: { name: string; message: string }[];
   needsConsent: number;
+  /** Set when "Use a prefix" input is invalid. Blocks the ZIP only. */
+  namingError: string | null;
+  /** Downloaded archive name in prefix mode (default mode keeps its usual name). */
+  archiveName: string | null;
+  /** The ZIP's entries in batch order, with the exact names that will be written. */
+  zipEntries: { id: string; name: string; source: string; needsConsent: boolean }[];
 }
 
 const customCropFor = (item: Item, size: { w: number; h: number }) =>
@@ -78,6 +85,11 @@ export default function App() {
   const [zipBusy, setZipBusy] = useState(false);
   const [skipLarger, setSkipLarger] = useState(false);
   const [zipError, setZipError] = useState<string | null>(null);
+  // ZIP naming is per session: never saved. Single downloads always keep their own names.
+  const [zipNamingMode, setZipNamingMode] = useState<ZipNaming['mode']>('original');
+  const [prefixInput, setPrefixInput] = useState('');
+  /** Says which files the last ZIP left out after the enlargement prompt. */
+  const [zipNote, setZipNote] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const itemsRef = useRef(items);
@@ -292,12 +304,12 @@ export default function App() {
   const activeJob = jobs.find((j) => j.id === activeId);
   const activeEntry = entryFor(activeJob);
 
-  // The totals, consent dialog and downloaded archive use the same filtered jobs.
+  // The totals, filename preview, consent dialog and downloaded archive all use these same entries and names.
   const { batch, zipItems } = useMemo(() => {
     const batch: BatchSummary = {
       ready: jobs.length, loading: items.some((it) => it.status === 'loading'), encoded: 0,
       included: 0, skipped: [], zipBytes: 0, failed: 0, totalBytes: 0,
-      originalBytes: 0, bigger: [], failures: [], needsConsent: 0,
+      originalBytes: 0, bigger: [], failures: [], needsConsent: 0, namingError: null, archiveName: null, zipEntries: [],
     };
     const byId = new Map(items.map((item) => [item.id, item]));
     const zipItems: { job: Job; item: Item; name: string; blob: Blob }[] = [];
@@ -325,9 +337,21 @@ export default function App() {
       if (job.upscale && !enlargementAllowed(item, job)) batch.needsConsent++;
     }
     batch.included = zipItems.length;
-    if (zipItems.length) batch.zipBytes = zipByteLength(zipItems.map(({ name, blob }) => ({ name, bytes: blob.size })));
-    return { batch, zipItems };
-  }, [jobs, encoded, items, names, skipLarger]);
+    // Failed and skipped exports are already out, so prefix numbering has no gaps.
+    const naming: ZipNaming = zipNamingMode === 'prefix' ? { mode: 'prefix', input: prefixInput } : { mode: 'original' };
+    const plan = planZipNames(zipItems.map(({ job, name }) => ({ id: job.id, defaultName: name })), naming, FORMATS[settings.format].ext);
+    if (!plan.ok) {
+      batch.namingError = plan.error;
+      return { batch, zipItems: [] };
+    }
+    const named = zipItems.map((z) => ({ ...z, name: plan.names.get(z.job.id)! }));
+    batch.archiveName = plan.archiveName;
+    batch.zipEntries = named.map(({ job, item, name }) => ({
+      id: job.id, name, source: item.name, needsConsent: !!job.upscale && !enlargementAllowed(item, job),
+    }));
+    if (named.length) batch.zipBytes = zipByteLength(named.map(({ name, blob }) => ({ name, bytes: blob.size })));
+    return { batch, zipItems: named };
+  }, [jobs, encoded, items, names, skipLarger, zipNamingMode, prefixInput, settings.format]);
 
   const stripInfo: Record<string, StripInfo> = {};
   for (const j of jobs) {
@@ -364,14 +388,27 @@ export default function App() {
     if (zipBusy) return;
     setZipBusy(true);
     setZipError(null);
+    setZipNote(null);
     try {
+      // Uses the encoded blobs as they are: renaming never re-encodes.
       const entries = [];
+      const left: string[] = [];
       for (const { job, name, blob } of zipItems) {
-        if (skip.has(job.id)) continue;
+        if (skip.has(job.id)) {
+          left.push(name);
+          continue;
+        }
         entries.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
       }
       if (!entries.length) throw new Error('Nothing to export yet.');
-      downloadBlob(createZip(entries), zipName(entries.length, presetById(settings.preset).label));
+      // createZip also rejects unsafe or case-colliding entry names before writing anything.
+      downloadBlob(createZip(entries), batch.archiveName ?? zipName(entries.length, presetById(settings.preset).label));
+      if (left.length) {
+        setZipNote(
+          `This ZIP left out ${left.length === 1 ? '1 file' : `${left.length} files`} that would need enlarging: ${left.join(', ')}.` +
+            (zipNamingMode === 'prefix' ? ' The other files kept the names shown in the preview.' : ''),
+        );
+      }
     } catch (err) {
       setZipError(err instanceof Error ? err.message : 'Could not build the ZIP.');
     } finally {
@@ -380,13 +417,16 @@ export default function App() {
   };
 
   const downloadZip = () => {
-    if (zipBusy || batch.loading || batch.encoded + batch.failed !== batch.ready || !zipItems.length) return;
+    if (zipBusy || batch.loading || batch.namingError || batch.encoded + batch.failed !== batch.ready || !zipItems.length) return;
     const pending = zipItems.filter(({ job, item }) => job.upscale && !enlargementAllowed(item, job));
     if (pending.length) {
+      const kept = zipItems.filter((z) => !pending.includes(z));
       setConsent({
         kind: 'zip',
-        images: pending.map(({ job, item }) => ({ id: job.id, name: item.name, rect: job.rect, factor: job.upscale! })),
-        others: zipItems.length - pending.length,
+        images: pending.map(({ job, item, name }) => ({ id: job.id, name: item.name, rect: job.rect, factor: job.upscale!, zipName: name })),
+        others: kept.length,
+        prefixed: zipNamingMode === 'prefix',
+        skipBytes: kept.length ? zipByteLength(kept.map(({ name, blob }) => ({ name, bytes: blob.size }))) : 0,
       });
       return;
     }
@@ -549,6 +589,11 @@ export default function App() {
           batch={batch}
           skipLarger={skipLarger}
           onSkipLarger={setSkipLarger}
+          zipNamingMode={zipNamingMode}
+          onZipNamingMode={setZipNamingMode}
+          prefixInput={prefixInput}
+          onPrefixInput={setPrefixInput}
+          zipNote={zipNote}
           busy={zipBusy}
           zipError={zipError}
           onDownloadOne={downloadOne}

@@ -80,7 +80,7 @@ test(`add → crop → preview → export (single + ZIP) · ${encoder === 'nativ
 
   // ---- Portrait: 16:9 chosen by keyboard on the radio group ----
   await expect(item(page, 'portrait-mobile.png')).toHaveClass(/is-active/);
-  await page.getByRole('radio', { name: 'Original' }).focus();
+  await page.getByRole('radio', { name: 'Original', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: '16:9' })).toBeChecked();
   expect(await cropOf(page)).toEqual([0, 937, 1170, 658]);
