@@ -4,15 +4,15 @@ import { CropStage } from './components/CropStage';
 import { ExportPanel } from './components/ExportPanel';
 import { ImageStrip, type StripInfo } from './components/ImageStrip';
 import { PreviewStage } from './components/PreviewStage';
-import { cropRect, DEFAULT_CROP, exactOutput, exactSourceRect, outputSize, REEL_CROP, type CropState, type OutputSize, type Rect } from './lib/crop';
+import { cropRect, DEFAULT_CROP, exactOutput, exactSourceRect, normalizeCrop, outputSize, REEL_CROP, type CropState, type OutputSize, type Rect } from './lib/crop';
 import { ACCEPT_ATTR, decodeFile } from './lib/load';
 import { buildExportNames, zipName } from './lib/names';
 import { WebPUnsupportedError, downloadBlob, encodeImage, formatBytes, renderForFormat } from './lib/render';
-import { FORMATS, REEL, presetById } from './lib/presets';
+import { CUSTOM_DEFAULT, FORMATS, REEL, presetById } from './lib/presets';
 import { loadExportSettings, saveExportSettings } from './lib/exportSettings';
 import { aspectTag } from './lib/names';
 import { UpscaleDialog, type ConsentRequest } from './components/UpscaleDialog';
-import { createZip } from './lib/zip';
+import { createZip, zipByteLength } from './lib/zip';
 import { PREVIEW_LAYOUTS, type PreviewMode } from './lib/display';
 import type { EncodeEntry, ExportSettings, Item, ViewMode } from './types';
 
@@ -35,7 +35,11 @@ interface Job {
 
 export interface BatchSummary {
   ready: number;
+  loading: boolean;
   encoded: number;
+  included: number;
+  skipped: { id: string; filename: string }[];
+  zipBytes: number;
   failed: number;
   totalBytes: number;
   originalBytes: number;
@@ -43,6 +47,12 @@ export interface BatchSummary {
   failures: { name: string; message: string }[];
   needsConsent: number;
 }
+
+const customCropFor = (item: Item, size: { w: number; h: number }) =>
+  normalizeCrop({ ...(item.customCrop ?? DEFAULT_CROP), customRatio: size.w / size.h }, item.width || 1, item.height || 1);
+
+const enlargementAllowed = (item: Item, job: Job) =>
+  job.tag === 'custom' ? item.approvedCustomJob === job.key : item.allowUpscale;
 
 const VIEWS: { id: ViewMode; label: string }[] = [
   { id: 'crop', label: 'Crop' },
@@ -66,6 +76,7 @@ export default function App() {
   const [encoded, setEncoded] = useState<Record<string, EncodeEntry>>({});
   const [dragging, setDragging] = useState(false);
   const [zipBusy, setZipBusy] = useState(false);
+  const [skipLarger, setSkipLarger] = useState(false);
   const [zipError, setZipError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -134,20 +145,19 @@ export default function App() {
   );
 
   const reelMode = settings.preset === 'reel';
-  const cropFor = (i: Item) => (reelMode ? i.reelCrop : i.crop);
+  const customSize = settings.preset === 'custom' ? settings.customSize ?? CUSTOM_DEFAULT : null;
+  const cropFor = (i: Item) => customSize ? customCropFor(i, customSize) : reelMode ? i.reelCrop : i.crop;
   // In Reel Cover mode the editor works on the separate reelCrop, so the regular crop is never touched.
   // Changing a Reel crop withdraws any earlier consent to enlarge it.
   const setCrop = useCallback(
     (id: string, crop: CropState) => {
       setItems((prev) =>
-        prev.map((p) => (p.id !== id ? p : reelMode ? { ...p, reelCrop: crop, allowUpscale: false } : { ...p, crop })),
+        prev.map((p) => (p.id !== id ? p : reelMode ? { ...p, reelCrop: crop, allowUpscale: false } : customSize ? { ...p, customCrop: crop, approvedCustomJob: undefined } : { ...p, crop })),
       );
     },
-    [reelMode],
+    [reelMode, customSize],
   );
-  const setAllowUpscale = useCallback((ids: string[], allow: boolean) => {
-    setItems((prev) => prev.map((p) => (ids.includes(p.id) ? { ...p, allowUpscale: allow } : p)));
-  }, []);
+
 
   // Drop anywhere in the window.
   useEffect(() => {
@@ -191,7 +201,14 @@ export default function App() {
       items
         .filter((i) => i.status === 'ready')
         .map((i): Job => {
-          const tail = `|q${settings.quality.toFixed(2)}|${settings.format}`;
+          const tail = `|q${settings.format === 'png' ? '-' : settings.quality.toFixed(2)}|${settings.format}`;
+          if (settings.preset === 'custom') {
+            const { w, h } = settings.customSize ?? CUSTOM_DEFAULT;
+            const rect = cropRect(customCropFor(i, { w, h }), i.width, i.height);
+            const out = exactOutput(rect, w, h);
+            const key = `custom|${rect.x},${rect.y},${rect.w},${rect.h}|${w}x${h}${tail}`;
+            return { id: i.id, rect, src: rect, out, key, tag: 'custom', upscale: out.upscale ?? null };
+          }
           if (settings.preset === 'reel') {
             const rect = cropRect(i.reelCrop, i.width, i.height);
             const { w, h } = REEL.exact!;
@@ -221,6 +238,13 @@ export default function App() {
       ),
     [items, jobs, settings.format],
   );
+
+  const setAllowUpscale = (ids: string[], allow: boolean) => {
+    const keys = new Map(jobs.filter((j) => j.tag === 'custom').map((j) => [j.id, j.key]));
+    setItems((prev) => prev.map((p) => !ids.includes(p.id) ? p : keys.has(p.id)
+      ? { ...p, approvedCustomJob: allow ? keys.get(p.id) : undefined }
+      : { ...p, allowUpscale: allow }));
+  };
 
   // ---------- Background encoding (active image first) ----------
   const generation = useRef(0);
@@ -268,25 +292,42 @@ export default function App() {
   const activeJob = jobs.find((j) => j.id === activeId);
   const activeEntry = entryFor(activeJob);
 
-  const batch: BatchSummary = useMemo(() => {
-    const b: BatchSummary = { ready: jobs.length, encoded: 0, failed: 0, totalBytes: 0, originalBytes: 0, bigger: [], failures: [], needsConsent: 0 };
-    for (const j of jobs) {
-      const it = items.find((i) => i.id === j.id)!;
-      if (j.upscale && !it.allowUpscale) b.needsConsent++;
-      const e = encoded[j.id];
-      if (!e || e.key !== j.key) continue;
-      if (e.status === 'ok') {
-        b.encoded++;
-        b.totalBytes += e.blob.size;
-        b.originalBytes += it.bytes;
-        if (e.blob.size > it.bytes) b.bigger.push(it.name);
-      } else {
-        b.failed++;
-        b.failures.push({ name: it.name, message: e.message });
+  // The totals, consent dialog and downloaded archive use the same filtered jobs.
+  const { batch, zipItems } = useMemo(() => {
+    const batch: BatchSummary = {
+      ready: jobs.length, loading: items.some((it) => it.status === 'loading'), encoded: 0,
+      included: 0, skipped: [], zipBytes: 0, failed: 0, totalBytes: 0,
+      originalBytes: 0, bigger: [], failures: [], needsConsent: 0,
+    };
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const zipItems: { job: Job; item: Item; name: string; blob: Blob }[] = [];
+    for (const job of jobs) {
+      const item = byId.get(job.id)!;
+      const e = encoded[job.id];
+      if (!e || e.key !== job.key) continue;
+      if (e.status === 'error') {
+        batch.failed++;
+        batch.failures.push({ name: item.name, message: e.message });
+        continue;
       }
+      batch.encoded++;
+      const name = names.get(job.id)!;
+      if (e.blob.size > item.bytes) {
+        if (skipLarger) {
+          batch.skipped.push({ id: job.id, filename: name });
+          continue;
+        }
+        batch.bigger.push(item.name);
+      }
+      zipItems.push({ job, item, name, blob: e.blob });
+      batch.totalBytes += e.blob.size;
+      batch.originalBytes += item.bytes;
+      if (job.upscale && !enlargementAllowed(item, job)) batch.needsConsent++;
     }
-    return b;
-  }, [jobs, encoded, items]);
+    batch.included = zipItems.length;
+    if (zipItems.length) batch.zipBytes = zipByteLength(zipItems.map(({ name, blob }) => ({ name, bytes: blob.size })));
+    return { batch, zipItems };
+  }, [jobs, encoded, items, names, skipLarger]);
 
   const stripInfo: Record<string, StripInfo> = {};
   for (const j of jobs) {
@@ -303,7 +344,7 @@ export default function App() {
   }
 
   const [consent, setConsent] = useState<ConsentRequest | null>(null);
-  const needsConsent = (j: Job) => !!j.upscale && !items.find((i) => i.id === j.id)?.allowUpscale;
+  const needsConsent = (j: Job) => !!j.upscale && !enlargementAllowed(items.find((i) => i.id === j.id)!, j);
 
   const saveOne = (job: Job) => {
     const e = entryFor(job);
@@ -325,11 +366,9 @@ export default function App() {
     setZipError(null);
     try {
       const entries = [];
-      for (const j of jobs) {
-        if (skip.has(j.id)) continue;
-        const e = entryFor(j);
-        if (e?.status !== 'ok') continue;
-        entries.push({ name: names.get(j.id)!, data: new Uint8Array(await e.blob.arrayBuffer()) });
+      for (const { job, name, blob } of zipItems) {
+        if (skip.has(job.id)) continue;
+        entries.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
       }
       if (!entries.length) throw new Error('Nothing to export yet.');
       downloadBlob(createZip(entries), zipName(entries.length, presetById(settings.preset).label));
@@ -341,13 +380,13 @@ export default function App() {
   };
 
   const downloadZip = () => {
-    if (zipBusy) return;
-    const pending = jobs.filter((j) => needsConsent(j) && entryFor(j)?.status === 'ok');
+    if (zipBusy || batch.loading || batch.encoded + batch.failed !== batch.ready || !zipItems.length) return;
+    const pending = zipItems.filter(({ job, item }) => job.upscale && !enlargementAllowed(item, job));
     if (pending.length) {
       setConsent({
         kind: 'zip',
-        images: pending.map((j) => ({ id: j.id, name: items.find((i) => i.id === j.id)!.name, rect: j.rect, factor: j.upscale! })),
-        others: batch.encoded - pending.length,
+        images: pending.map(({ job, item }) => ({ id: job.id, name: item.name, rect: job.rect, factor: job.upscale! })),
+        others: zipItems.length - pending.length,
       });
       return;
     }
@@ -433,7 +472,10 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <h1 className="brand">Frame Prep</h1>
+        <h1 className="brand">
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}frameprep-logo.svg`} alt="" width={28} height={28} />
+          Frame Prep
+        </h1>
         <span className="topbar-note muted small">Local only · nothing is uploaded</span>
         <input
           ref={fileInput}
@@ -482,12 +524,13 @@ export default function App() {
         <CropControls
           item={active ? { ...active, crop: cropFor(active) } : null}
           reel={reelMode}
+          custom={customSize ?? undefined}
           onChange={(c) => active && setCrop(active.id, c)}
         />
         <ExportPanel
           settings={settings}
           onSettings={setSettings}
-          encoderError={encoderError}
+          encoderError={settings.format === 'webp' ? encoderError : null}
           active={
             active && activeJob
               ? {
@@ -498,12 +541,14 @@ export default function App() {
                   original: { w: active.width, h: active.height, bytes: active.bytes },
                   crop: activeJob.rect,
                   upscale: activeJob.upscale,
-                  allowUpscale: active.allowUpscale,
+                  allowUpscale: enlargementAllowed(active, activeJob),
                 }
               : null
           }
           onAllowUpscale={(allow) => active && setAllowUpscale([active.id], allow)}
           batch={batch}
+          skipLarger={skipLarger}
+          onSkipLarger={setSkipLarger}
           busy={zipBusy}
           zipError={zipError}
           onDownloadOne={downloadOne}
@@ -511,7 +556,7 @@ export default function App() {
         />
       </div>
 
-      {consent && <UpscaleDialog request={consent} target={REEL.exact!} onResolve={resolveConsent} />}
+      {consent && <UpscaleDialog request={consent} target={customSize ?? REEL.exact!} custom={!!customSize} onResolve={resolveConsent} />}
 
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">

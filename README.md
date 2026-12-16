@@ -1,6 +1,6 @@
 # Frame Prep
 
-**Crop a batch of screenshots, see how each will sit in a portfolio case study, then download the exact JPG or WebP you previewed.** Frame Prep runs in the browser. It never uploads your images or changes the originals.
+**Crop a batch of screenshots, see how each will sit in a portfolio case study, then download the exact JPG, WebP or PNG you previewed.** Frame Prep runs in the browser. It never uploads your images or changes the originals.
 
 ## How to use it
 
@@ -12,11 +12,15 @@
    - **Portfolio:** WebP, max width 1,920 px.
    - **Reel Cover:** exactly 1,080 × 1,920 px. JPG by default, WebP optional.
 
-   All presets start at quality 82. WhatsApp and Portfolio never upscale, and you can pick Small, Medium, Large, or Extra large below the presets, or enter a different size under **Custom width**. **Reset** returns to the preset's values. Switching presets never changes your crops.
+   - **Custom size:** enter an exact width and height, then select **Apply size**. The crop fills the frame without stretching and is separate from your other crops. Each side can be 16 to 8,000 px, with a 16 million pixel total limit. Enlargement still needs your agreement.
+
+   **PNG** preserves transparency and has no quality slider. It’s available in WhatsApp, Portfolio and Custom size as an optional format. Choose it for lossless screenshots, not necessarily smaller downloads. JPG and WebP start at quality 82. WhatsApp and Portfolio never upscale, and you can pick Small, Medium, Large, or Extra large below the presets, or enter a different size under **Custom width**. **Reset** returns to the preset's values. Switching presets never changes your crops.
 
    Reel Cover keeps its own 9:16 crop for each image, so your other crops stay as they are. The crop always fills the frame and is never stretched. Drag it or use the focal-point sliders to choose what stays in view. If a crop is smaller than 1,080 × 1,920, Frame Prep says how much it would be enlarged. It saves nothing until you agree: enlarge, choose another image, leave it out of the ZIP, or cancel. Changing that crop withdraws your agreement.
 
    For each image, the panel shows original and exported dimensions and real file sizes, and says when a file got bigger. Batch totals show the bytes saved or added. Images that fail to encode are listed by name and left out. Download one file or the whole batch as a ZIP. Frame Prep gives duplicate filenames distinct names, and file extensions always match the real format.
+
+**ZIP size:** By default the ZIP includes every successful export. Turn on **Skip larger exports in ZIP** to leave out exports whose bytes exceed the original file. Frame Prep names each excluded file and updates the count and archive size. It never substitutes original files, and the single-image download still works even if its ZIP entry is excluded.
 
 **Keyboard:** Focus the crop canvas. Use the arrow keys to move the crop, Shift for larger steps, `+` and `-` to zoom, or `0` to reset position and zoom. The enlargement prompt opens with focus on **Cancel**, so pressing Enter never approves it. Esc also cancels, Tab stays inside the prompt, and closing it returns focus to the download button you used.
 

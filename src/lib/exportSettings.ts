@@ -10,6 +10,14 @@ export function parseExportWidth(raw: string): number | null {
   return Number.isInteger(n) && n >= MIN_EXPORT_WIDTH && n <= MAX_EXPORT_WIDTH ? n : null;
 }
 
+export const MAX_EXACT_PIXELS = 16_000_000;
+
+export function parseExactSize(width: string, height: string): { w: number; h: number } | null {
+  const w = parseExportWidth(width);
+  const h = parseExportWidth(height);
+  return w && h && w * h <= MAX_EXACT_PIXELS ? { w, h } : null;
+}
+
 export function loadExportSettings(): ExportSettings {
   const fallback = applyPreset(DEFAULT_PRESET);
   try {
@@ -28,17 +36,21 @@ export function loadExportSettings(): ExportSettings {
     const quality = typeof saved.quality === 'number' && saved.quality >= 0.3 && saved.quality <= 1
       ? Math.round(saved.quality * 100) / 100
       : defaults.quality;
-    return { preset: preset.id, format, maxWidth, quality };
+    const size = saved.customSize as { w?: unknown; h?: unknown } | null | undefined;
+    const customSize = preset.id === 'custom' && typeof size?.w === 'number' && typeof size?.h === 'number'
+      ? parseExactSize(String(size.w), String(size.h))
+      : null;
+    return { preset: preset.id, format, maxWidth, quality, ...(customSize ? { customSize } : {}) };
   } catch {
     // Private mode, blocked storage, or malformed data must not prevent use.
     return fallback;
   }
 }
 
-export function saveExportSettings({ preset, format, maxWidth, quality }: ExportSettings): void {
+export function saveExportSettings({ preset, format, maxWidth, quality, customSize }: ExportSettings): void {
   try {
     // Deliberate allowlist: no names, images, crops, or enlargement approvals.
-    window.localStorage.setItem(EXPORT_SETTINGS_KEY, JSON.stringify({ preset, format, maxWidth, quality }));
+    window.localStorage.setItem(EXPORT_SETTINGS_KEY, JSON.stringify({ preset, format, maxWidth, quality, ...(preset === 'custom' && customSize ? { customSize } : {}) }));
   } catch {
     // Exporting still works with in-memory settings if storage is unavailable.
   }

@@ -54,7 +54,8 @@ h1, h2, p { margin: 0; }
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-.brand { font-size: 14px; font-weight: 650; letter-spacing: 0.01em; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; letter-spacing: 0.01em; }
+.brand-mark { display: block; flex: none; }
 
 .strip {
   grid-area: strip;
@@ -317,6 +318,10 @@ input[type='range']:disabled { opacity: 0.4; }
 .width-custom { min-height: 44px; justify-self: start; margin-bottom: 4px; }
 #custom-width-panel:not([hidden]) { display: grid; }
 
+.zip-option { min-height: 44px; margin-top: 6px; cursor: pointer; }
+#zip-option-hint { margin: 0 0 8px; }
+[data-testid='batch-skipped'] li { overflow-wrap: anywhere; }
+
 .maxw-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .chip {
@@ -425,3 +430,5 @@ input[type='range']:disabled { opacity: 0.4; }
   .check input { width: 22px; height: 22px; }
   .link-btn { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+.exact-input { width: 100%; min-width: 0; }

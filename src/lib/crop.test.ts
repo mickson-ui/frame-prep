@@ -67,3 +67,10 @@ describe('sharpnessMessage', () => {
     expect(clampDisplayWidth('desktop', 10)).toBe(80);
   });
 });
+
+it('retains a custom ratio through crop normalization without stretching', () => {
+  const crop = normalizeCrop({ ...DEFAULT_CROP, customRatio: 1 }, 1000, 600);
+  expect(cropRect(crop, 1000, 600)).toEqual({ x: 200, y: 0, w: 600, h: 600 });
+  const fractional = cropRect(normalizeCrop({ ...DEFAULT_CROP, customRatio: 791 / 419 }, 601, 401), 601, 401);
+  expect(fractional.w / fractional.h).toBeCloseTo(791 / 419, 10);
+});
