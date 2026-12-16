@@ -433,7 +433,10 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <h1 className="brand">Frame Prep</h1>
+        <h1 className="brand">
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}frameprep-logo.svg`} alt="" width={28} height={28} />
+          Frame Prep
+        </h1>
         <span className="topbar-note muted small">Local only · nothing is uploaded</span>
         <input
           ref={fileInput}

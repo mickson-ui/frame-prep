@@ -54,7 +54,8 @@ h1, h2, p { margin: 0; }
   border-bottom: 1px solid var(--line);
   background: var(--panel);
 }
-.brand { font-size: 14px; font-weight: 650; letter-spacing: 0.01em; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; letter-spacing: 0.01em; }
+.brand-mark { display: block; flex: none; }
 
 .strip {
   grid-area: strip;
