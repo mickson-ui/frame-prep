@@ -8,7 +8,8 @@ import { cropRect, DEFAULT_CROP, exactOutput, exactSourceRect, outputSize, REEL_
 import { ACCEPT_ATTR, decodeFile } from './lib/load';
 import { buildExportNames, zipName } from './lib/names';
 import { WebPUnsupportedError, downloadBlob, encodeImage, formatBytes, renderForFormat } from './lib/render';
-import { DEFAULT_PRESET, FORMATS, REEL, applyPreset, presetById } from './lib/presets';
+import { FORMATS, REEL, presetById } from './lib/presets';
+import { loadExportSettings, saveExportSettings } from './lib/exportSettings';
 import { aspectTag } from './lib/names';
 import { UpscaleDialog, type ConsentRequest } from './components/UpscaleDialog';
 import { createZip } from './lib/zip';
@@ -58,7 +59,8 @@ export default function App() {
     phone: PREVIEW_LAYOUTS.phone.defaultWidth,
     desktop: PREVIEW_LAYOUTS.desktop.defaultWidth,
   });
-  const [settings, setSettings] = useState<ExportSettings>(() => applyPreset(DEFAULT_PRESET));
+  const [settings, setSettings] = useState<ExportSettings>(loadExportSettings);
+  useEffect(() => saveExportSettings(settings), [settings]);
   /** Set only when neither the browser nor the bundled encoder can produce WebP. */
   const [encoderError, setEncoderError] = useState<string | null>(null);
   const [encoded, setEncoded] = useState<Record<string, EncodeEntry>>({});

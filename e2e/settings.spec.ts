@@ -1,0 +1,63 @@
+import { expect, test } from '@playwright/test';
+import { resolve } from 'node:path';
+
+const key = 'frame-prep.export-settings.v1';
+const fixture = resolve('samples/wide-dashboard.png');
+
+test('remembers only export settings and clears the image batch', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('file-input').setInputFiles(fixture);
+  await expect(page.getByTestId('crop-stage')).toBeVisible();
+  await page.getByTestId('preset-reel').click();
+  await page.getByTestId('format-webp').click();
+  await page.locator('#quality').fill('67');
+  await expect.poll(() => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}'), key))
+    .toEqual({ preset: 'reel', format: 'webp', maxWidth: 1080, quality: 0.67 });
+
+  await page.reload();
+  await expect(page.getByTestId('preset-reel')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('format-webp')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#quality')).toHaveValue('67');
+  await expect(page.getByTestId('strip-item')).toHaveCount(0);
+  await expect(page.getByText('Images and crops clear on reload.', { exact: false })).toBeVisible();
+});
+
+test('rejects invalid widths without changing the preview or saved export width', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('preset-whatsapp').click();
+  await page.getByTestId('file-input').setInputFiles(fixture);
+  const width = page.locator('#max-width');
+  const error = page.locator('#width-error');
+  await width.fill('1200');
+  await expect(page.getByTestId('out-dims')).toContainText('1200 ×');
+  for (const bad of ['0', '15', '8001', '1200.5', '']) {
+    await width.fill(bad);
+    await expect(width).toHaveAttribute('aria-invalid', 'true');
+    await expect(error).toContainText('Exports still use 1,200 px.');
+    await expect(page.getByTestId('out-dims')).toContainText('1200 ×');
+    await expect.poll(() => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}').maxWidth, key))
+      .toBe(1200);
+  }
+  await width.press('Escape');
+  await expect(width).toHaveValue('1200');
+  await expect(error).toHaveCount(0);
+  await width.fill('0');
+  await page.reload();
+  await expect(page.getByTestId('preset-whatsapp')).toHaveAttribute('aria-pressed', 'true');
+  await expect(width).toHaveValue('1200');
+  await expect(page.getByTestId('strip-item')).toHaveCount(0);
+});
+
+test('unavailable browser storage does not prevent changing settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => { throw new Error('test: storage unavailable'); },
+    });
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('preset-portfolio')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#max-width').fill('1000');
+  await expect(page.locator('#max-width')).toHaveValue('1000');
+  await page.getByTestId('preset-reel').click();
+  await expect(page.getByTestId('locked-size')).toContainText('1,080 × 1,920');
+});
