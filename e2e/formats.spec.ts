@@ -88,7 +88,7 @@ for (const mode of ['native', 'safari-like'] as const) {
     // Default preset: Portfolio, WebP, 1,920 px, quality 82.
     await expect(page.getByTestId('preset-portfolio')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('preset-whatsapp')).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('#max-width')).toHaveValue('1920');
+    await expect(page.getByTestId('width-1920')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#quality')).toHaveValue('82');
     await expect(page.getByTestId('download-one')).toHaveText('Download WebP');
 
@@ -119,7 +119,7 @@ for (const mode of ['native', 'safari-like'] as const) {
     // One click: WhatsApp. Format, size and quality change; crops do not.
     await page.getByTestId('preset-whatsapp').click();
     await expect(page.getByTestId('preset-whatsapp')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#max-width')).toHaveValue('1600');
+    await expect(page.getByTestId('width-1600')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#quality')).toHaveValue('82');
     await expect(page.getByTestId('download-one')).toHaveText('Download JPG');
     expect(await allCrops(page)).toEqual(crops);
@@ -134,20 +134,22 @@ for (const mode of ['native', 'safari-like'] as const) {
     // Quality and max width are adjustable below the preset, and resettable.
     await select(page, 'photo-wide.jpg');
     await expect(page.getByTestId('out-dims')).toHaveText('1600 × 700');
+    await page.getByTestId('width-custom').click();
     await page.locator('#max-width').fill('1000');
+    await page.locator('#max-width').press('Enter');
     await expect(page.getByTestId('out-dims')).toHaveText('1000 × 438');
     await page.locator('#quality').focus();
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('#quality')).toHaveValue('81');
     await expect(page.getByTestId('preset-note')).toContainText('WhatsApp preset, adjusted below');
     await page.getByRole('button', { name: 'Reset to WhatsApp' }).click();
-    await expect(page.locator('#max-width')).toHaveValue('1600');
+    await expect(page.getByTestId('width-1600')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('#quality')).toHaveValue('82');
     await expect(page.getByTestId('out-dims')).toHaveText('1600 × 700');
 
     // Back to Portfolio: still the same crops.
     await page.getByTestId('preset-portfolio').click();
-    await expect(page.locator('#max-width')).toHaveValue('1920');
+    await expect(page.getByTestId('width-1920')).toHaveAttribute('aria-pressed', 'true');
     expect(await allCrops(page)).toEqual(crops);
     await page.screenshot({ path: join(base + '-whatsapp', '..', `${info.project.name}-presets-${mode}.png`) });
   });

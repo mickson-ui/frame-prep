@@ -12,7 +12,7 @@
    - **Portfolio:** WebP, max width 1,920 px.
    - **Reel Cover:** exactly 1,080 × 1,920 px. JPG by default, WebP optional.
 
-   All presets start at quality 82. WhatsApp and Portfolio never upscale, and you can adjust their max width below the presets. **Reset** returns to the preset's values. Switching presets never changes your crops.
+   All presets start at quality 82. WhatsApp and Portfolio never upscale, and you can pick Small, Medium, Large, or Extra large below the presets, or enter a different size under **Custom width**. **Reset** returns to the preset's values. Switching presets never changes your crops.
 
    Reel Cover keeps its own 9:16 crop for each image, so your other crops stay as they are. The crop always fills the frame and is never stretched. Drag it or use the focal-point sliders to choose what stays in view. If a crop is smaller than 1,080 × 1,920, Frame Prep says how much it would be enlarged. It saves nothing until you agree: enlarge, choose another image, leave it out of the ZIP, or cancel. Changing that crop withdraws your agreement.
 
@@ -46,7 +46,7 @@ Frame Prep uses React, TypeScript, Vite, and Canvas. Image decoding, cropping, e
 
 JPG exports respect the photo's EXIF orientation before cropping, render in sRGB, and flatten transparency onto white. Every export is re-encoded from pixels, so source metadata (EXIF, GPS, camera details, comments, colour profiles) never reaches the file. Frame Prep removes browser-generated EXIF from JPGs without re-encoding the pixels. Other output colour information may remain.
 
-Your last export preset, format, width, and quality are remembered in this browser when local storage is available. Reloading clears all images and crops. Invalid widths leave the last valid width in use. Very large images can exceed mobile canvas memory limits.
+Your last export preset, format, width, and quality are remembered in this browser when local storage is available. Reloading clears all images and crops. A new max width applies when you press Enter or leave the field. Invalid widths leave the last applied width in use. Very large images can exceed mobile canvas memory limits.
 
 ### What has been tested
 
