@@ -46,7 +46,7 @@ Frame Prep uses React, TypeScript, Vite, and Canvas. Image decoding, cropping, e
 
 JPG exports respect the photo's EXIF orientation before cropping, render in sRGB, and flatten transparency onto white. Every export is re-encoded from pixels, so source metadata (EXIF, GPS, camera details, comments, colour profiles) never reaches the file. Frame Prep removes browser-generated EXIF from JPGs without re-encoding the pixels. Other output colour information may remain.
 
-Your last export preset, format, width, and quality are remembered in this browser when local storage is available. Reloading clears all images and crops. Invalid widths leave the last valid width in use. Very large images can exceed mobile canvas memory limits.
+Your last export preset, format, width, and quality are remembered in this browser when local storage is available. Reloading clears all images and crops. A new max width applies when you press Enter or leave the field. Invalid widths leave the last applied width in use. Very large images can exceed mobile canvas memory limits.
 
 ### What has been tested
 

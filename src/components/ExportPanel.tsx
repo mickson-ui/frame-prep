@@ -31,9 +31,16 @@ interface Props {
 
 export function ExportPanel(p: Props) {
   const { settings, onSettings, active, batch } = p;
-  const [invalidWidth, setInvalidWidth] = useState<string | null>(null);
+  const [widthDraft, setWidthDraft] = useState<string | null>(null);
+  const draftWidth = widthDraft === null ? null : parseExportWidth(widthDraft);
+  const invalidWidth = widthDraft !== null && draftWidth === null;
+  const commitWidth = () => {
+    if (draftWidth === null) return;
+    if (draftWidth !== settings.maxWidth) onSettings({ ...settings, maxWidth: draftWidth });
+    setWidthDraft(null);
+  };
   const selectPreset = (id: ExportSettings['preset']) => {
-    setInvalidWidth(null);
+    setWidthDraft(null);
     onSettings(applyPreset(id));
   };
   const entry = active?.entry ?? null;
@@ -133,24 +140,28 @@ export function ExportPanel(p: Props) {
               min={MIN_EXPORT_WIDTH}
               max={MAX_EXPORT_WIDTH}
               step={1}
-              value={invalidWidth ?? settings.maxWidth}
-              aria-invalid={invalidWidth !== null || undefined}
-              aria-describedby={invalidWidth !== null ? 'width-error' : undefined}
-              onChange={(e) => {
-                const raw = e.currentTarget.value;
-                const width = parseExportWidth(raw);
-                setInvalidWidth(width === null ? raw : null);
-                if (width !== null) onSettings({ ...settings, maxWidth: width });
-              }}
+              value={widthDraft ?? settings.maxWidth}
+              aria-invalid={invalidWidth || undefined}
+              aria-describedby={invalidWidth ? 'width-error' : 'width-help'}
+              onChange={(e) => setWidthDraft(e.currentTarget.value)}
+              onBlur={commitWidth}
               onKeyDown={(e) => {
-                if (e.key === 'Escape' && invalidWidth !== null) setInvalidWidth(null);
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitWidth();
+                } else if (e.key === 'Escape' && widthDraft !== null) {
+                  e.preventDefault();
+                  setWidthDraft(null);
+                }
               }}
             />
           </div>
-          {invalidWidth !== null && (
+          {invalidWidth ? (
             <p className="small error-text" id="width-error" role="status">
               Enter a whole number from 16 to 8,000 px. Exports still use {settings.maxWidth.toLocaleString('en-US')} px.
             </p>
+          ) : (
+            <p className="small muted" id="width-help">Press Enter or leave the field to apply.</p>
           )}
         </div>
       )}
@@ -203,7 +214,11 @@ export function ExportPanel(p: Props) {
               </p>
             )}
             {active.out.limitedBy === 'source' && (
-              <p className="small muted">Crop is narrower than max width, exported at its native size.</p>
+              <p className="small muted" data-testid="native-width-note">
+                {active.crop.w === settings.maxWidth
+                  ? 'Already at the target width.'
+                  : 'Crop is narrower than max width, exported at its native size.'}
+              </p>
             )}
             {active.upscale && (
               <div className="upscale-box" data-testid="upscale-warning">

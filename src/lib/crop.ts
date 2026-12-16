@@ -103,7 +103,7 @@ export interface OutputSize {
   w: number;
   h: number;
   /**
-   * 'source': the crop is narrower than max width, so it's exported 1:1 (never upscaled).
+   * 'source': the crop is at or below max width, so it's exported 1:1 (never upscaled).
    * 'exact': a fixed output size (Reel Cover); see `upscale` for whether that enlarges.
    */
   limitedBy: 'max-width' | 'source' | 'exact';

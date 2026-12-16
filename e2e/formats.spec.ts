@@ -135,6 +135,7 @@ for (const mode of ['native', 'safari-like'] as const) {
     await select(page, 'photo-wide.jpg');
     await expect(page.getByTestId('out-dims')).toHaveText('1600 × 700');
     await page.locator('#max-width').fill('1000');
+    await page.locator('#max-width').press('Enter');
     await expect(page.getByTestId('out-dims')).toHaveText('1000 × 438');
     await page.locator('#quality').focus();
     await page.keyboard.press('ArrowLeft');

@@ -28,7 +28,17 @@ test('rejects invalid widths without changing the preview or saved export width'
   await page.getByTestId('file-input').setInputFiles(fixture);
   const width = page.locator('#max-width');
   const error = page.locator('#width-error');
+  await expect(page.getByTestId('out-dims')).toContainText('1600 ×');
+  await width.fill('');
+  await width.pressSequentially('8001');
+  await expect(error).toContainText('Exports still use 1,600 px.');
+  await width.press('Tab');
+  await expect(page.getByTestId('out-dims')).toContainText('1600 ×');
+  await expect.poll(() => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? '{}').maxWidth, key))
+    .toBe(1600);
   await width.fill('1200');
+  await expect(page.getByTestId('out-dims')).toContainText('1600 ×');
+  await width.press('Enter');
   await expect(page.getByTestId('out-dims')).toContainText('1200 ×');
   for (const bad of ['0', '15', '8001', '1200.5', '']) {
     await width.fill(bad);
@@ -41,10 +51,13 @@ test('rejects invalid widths without changing the preview or saved export width'
   await width.press('Escape');
   await expect(width).toHaveValue('1200');
   await expect(error).toHaveCount(0);
+  await width.fill('1000');
+  await width.press('Tab');
+  await expect(page.getByTestId('out-dims')).toContainText('1000 ×');
   await width.fill('0');
   await page.reload();
   await expect(page.getByTestId('preset-whatsapp')).toHaveAttribute('aria-pressed', 'true');
-  await expect(width).toHaveValue('1200');
+  await expect(width).toHaveValue('1000');
   await expect(page.getByTestId('strip-item')).toHaveCount(0);
 });
 
@@ -60,4 +73,22 @@ test('unavailable browser storage does not prevent changing settings', async ({ 
   await expect(page.locator('#max-width')).toHaveValue('1000');
   await page.getByTestId('preset-reel').click();
   await expect(page.getByTestId('locked-size')).toContainText('1,080 × 1,920');
+});
+
+test('distinguishes a crop at the target width from a narrower crop', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('preset-whatsapp').click();
+  await page.getByTestId('file-input').setInputFiles(fixture);
+  await page.locator('label:has(input[name=aspect][value="1:1"])').click();
+  const crop = (await page.getByTestId('crop-stage').getAttribute('data-crop'))!.split(',').map(Number);
+  const width = page.locator('#max-width');
+  await width.fill(String(crop[2]));
+  await width.press('Enter');
+  await expect(page.getByTestId('native-width-note')).toHaveText('Already at the target width.');
+  await width.fill(String(crop[2] + 1));
+  await width.press('Tab');
+  await expect(page.getByTestId('native-width-note')).toContainText('Crop is narrower than max width');
+  await width.fill(String(crop[2] - 1));
+  await width.press('Enter');
+  await expect(page.getByTestId('native-width-note')).toHaveCount(0);
 });
