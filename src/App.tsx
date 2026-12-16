@@ -49,6 +49,8 @@ export interface BatchSummary {
   needsConsent: number;
   /** Set when "Use a prefix" input is invalid. Blocks the ZIP only. */
   namingError: string | null;
+  /** Downloaded archive name in prefix mode (default mode keeps its usual name). */
+  archiveName: string | null;
   /** The ZIP's entries in batch order, with the exact names that will be written. */
   zipEntries: { id: string; name: string; source: string; needsConsent: boolean }[];
 }
@@ -307,7 +309,7 @@ export default function App() {
     const batch: BatchSummary = {
       ready: jobs.length, loading: items.some((it) => it.status === 'loading'), encoded: 0,
       included: 0, skipped: [], zipBytes: 0, failed: 0, totalBytes: 0,
-      originalBytes: 0, bigger: [], failures: [], needsConsent: 0, namingError: null, zipEntries: [],
+      originalBytes: 0, bigger: [], failures: [], needsConsent: 0, namingError: null, archiveName: null, zipEntries: [],
     };
     const byId = new Map(items.map((item) => [item.id, item]));
     const zipItems: { job: Job; item: Item; name: string; blob: Blob }[] = [];
@@ -343,6 +345,7 @@ export default function App() {
       return { batch, zipItems: [] };
     }
     const named = zipItems.map((z) => ({ ...z, name: plan.names.get(z.job.id)! }));
+    batch.archiveName = plan.archiveName;
     batch.zipEntries = named.map(({ job, item, name }) => ({
       id: job.id, name, source: item.name, needsConsent: !!job.upscale && !enlargementAllowed(item, job),
     }));
@@ -399,7 +402,7 @@ export default function App() {
       }
       if (!entries.length) throw new Error('Nothing to export yet.');
       // createZip also rejects unsafe or case-colliding entry names before writing anything.
-      downloadBlob(createZip(entries), zipName(entries.length, presetById(settings.preset).label));
+      downloadBlob(createZip(entries), batch.archiveName ?? zipName(entries.length, presetById(settings.preset).label));
       if (left.length) {
         setZipNote(
           `This ZIP left out ${left.length === 1 ? '1 file' : `${left.length} files`} that would need enlarging: ${left.join(', ')}.` +

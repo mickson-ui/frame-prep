@@ -417,6 +417,7 @@ export function ExportPanel(p: Props) {
             </p>
             {!batch.namingError && (
               <div className="zip-preview" data-testid="zip-preview">
+                <p className="small" data-testid="zip-archive-name">ZIP name: <strong>{batch.archiveName}</strong></p>
                 {!settled ? (
                   <p className="small muted">Names appear when encoding finishes.</p>
                 ) : batch.zipEntries.length ? (

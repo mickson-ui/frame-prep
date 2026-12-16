@@ -160,6 +160,7 @@ for (const format of ['png', 'webp'] as const) {
     await expect(page.getByTestId('upscale-zip-name')).toHaveCount(0); // names only listed when prefixed
     const defaultSkipBytes = Number(await page.getByTestId('upscale-skip').getAttribute('data-zip-bytes'));
     const defaults = await zipVia(page, () => page.getByTestId('upscale-skip').click(), defaultSkipBytes);
+    expect(defaults.filename).toMatch(/^frame-prep_custom-size_3-images_\d{4}-\d{2}-\d{2}\.zip$/);
     expect([...defaults.files.keys()]).toEqual([
       `shot_custom_1200x800.${ext}`, `shot-2_custom_1200x800.${ext}`, `wide_custom_1200x800.${ext}`,
     ]);
@@ -196,6 +197,7 @@ for (const format of ['png', 'webp'] as const) {
     // Spaces are trimmed and collapsed into one hyphen.
     await prefix.fill('  my   shots ');
     await expect(page.getByTestId('zip-preview-item').first()).toContainText(`my-shots-01.${ext}`);
+    await expect(page.getByTestId('zip-archive-name')).toHaveText('ZIP name: my-shots.zip');
 
     // ---- "bookstore", larger-export filter OFF: failed export is left out before numbering. ----
     await prefix.fill('bookstore');
@@ -223,6 +225,7 @@ for (const format of ['png', 'webp'] as const) {
     await expect(dialog(page)).toContainText('tiny.png'); // still asks: Cancel granted nothing
     const skipBytes = Number(await page.getByTestId('upscale-skip').getAttribute('data-zip-bytes'));
     const gaps = await zipVia(page, () => page.getByTestId('upscale-skip').click(), skipBytes);
+    expect(gaps.filename).toBe('bookstore.zip');
     expect([...gaps.files.keys()]).toEqual([`bookstore-01.${ext}`, `bookstore-02.${ext}`, `bookstore-05.${ext}`]);
     await keep(project, format, 'prefix-skip-enlarge.zip', gaps.raw, { bytes: skipBytes, names: [...gaps.files.keys()] });
     await expect(page.getByTestId('zip-note')).toContainText(`bookstore-03.${ext}, bookstore-04.${ext}`);
@@ -246,6 +249,7 @@ for (const format of ['png', 'webp'] as const) {
     await expect(page.getByTestId('upscale-zip-name')).toHaveText([`In ZIP as bookstore-03.${ext}`]);
     const filteredBytes = Number(await zipBtn(page).getAttribute('data-zip-bytes'));
     const filtered = await zipVia(page, () => page.getByTestId('upscale-enlarge').click(), filteredBytes);
+    expect(filtered.filename).toBe('bookstore.zip');
     expect([...filtered.files.keys()]).toEqual([1, 2, 3, 4].map((n) => `bookstore-0${n}.${ext}`));
     await keep(project, format, 'prefix-filter-on.zip', filtered.raw, { bytes: filteredBytes, names: [...filtered.files.keys()] });
 
@@ -258,7 +262,7 @@ for (const format of ['png', 'webp'] as const) {
     const all = await zipVia(page, () => page.getByTestId('upscale-enlarge').click(), allBytes);
     expect([...all.files.keys()]).toEqual([1, 2, 3, 4, 5].map((n) => `bookstore-0${n}.${ext}`));
     await keep(project, format, 'prefix-all.zip', all.raw, { bytes: allBytes, names: [...all.files.keys()] });
-    expect(all.filename).toMatch(/^frame-prep_custom-size_5-images_\d{4}-\d{2}-\d{2}\.zip$/);
+    expect(all.filename).toBe('bookstore.zip');
 
     // ---- Every entry is byte-identical to that image's single export, which keeps its usual name. ----
     await prefix.fill('bad/name'); // invalid again: single downloads must not care

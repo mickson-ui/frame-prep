@@ -30,6 +30,12 @@ describe('validatePrefix', () => {
     const r = validatePrefix('a\tb');
     expect(!r.ok && r.error).toContain('U+0009');
   });
+  it('rejects names reserved by Windows for the outer archive', () => {
+    for (const raw of ['CON', ' prn ', 'Aux', 'NUL', 'com1', 'LPT9']) {
+      expect(validatePrefix(raw)).toMatchObject({ ok: false, error: expect.stringContaining('reserved') });
+    }
+    expect(validatePrefix('CON assets')).toEqual({ ok: true, prefix: 'CON-assets' });
+  });
   it('caps the prefix at 60 characters after trimming', () => {
     expect(validatePrefix('a'.repeat(60)).ok).toBe(true);
     expect(validatePrefix(`  ${'a'.repeat(60)}  `).ok).toBe(true);
@@ -42,14 +48,17 @@ describe('planZipNames', () => {
   it('keeps the single-download names in "Keep original names" mode', () => {
     const plan = planZipNames(src(3), { mode: 'original' }, 'webp');
     expect(plan.ok && [...plan.names.values()]).toEqual(src(3).map((s) => s.defaultName));
+    expect(plan.ok && plan.archiveName).toBeNull();
   });
   it('numbers in batch order with the real extension', () => {
     const plan = planZipNames(src(3), { mode: 'prefix', input: 'bookstore' }, 'webp');
     expect(plan.ok && [...plan.names.entries()]).toEqual([
       ['id0', 'bookstore-01.webp'], ['id1', 'bookstore-02.webp'], ['id2', 'bookstore-03.webp'],
     ]);
-    const png = planZipNames(src(1), { mode: 'prefix', input: 'bookstore' }, 'png');
-    expect(png.ok && [...png.names.values()]).toEqual(['bookstore-01.png']);
+    expect(plan.ok && plan.archiveName).toBe('bookstore.zip');
+    const png = planZipNames(src(1), { mode: 'prefix', input: '  My   Bookstore  ' }, 'png');
+    expect(png.ok && png.archiveName).toBe('My-Bookstore.zip');
+    expect(png.ok && [...png.names.values()]).toEqual(['My-Bookstore-01.png']);
   });
   it('numbers only the entries it is given, so filtered files leave no gaps', () => {
     const kept = src(5).filter((_, i) => i !== 1 && i !== 3);
