@@ -5,6 +5,7 @@ import type { BatchSummary } from '../App';
 import { MAX_EXPORT_WIDTH, MIN_EXPORT_WIDTH, parseExactSize, parseExportWidth } from '../lib/exportSettings';
 import { CUSTOM_DEFAULT, FORMATS, PRESETS, applyPreset, isEdited, presetById } from '../lib/presets';
 import type { EncodeEntry, ExportSettings } from '../types';
+import { PREFIX_MAX_LENGTH, type ZipNaming } from '../lib/zipNames';
 
 const WIDTH_CHOICES = [
   { label: 'Small', width: 800 },
@@ -32,6 +33,11 @@ interface Props {
   batch: BatchSummary;
   skipLarger: boolean;
   onSkipLarger: (skip: boolean) => void;
+  zipNamingMode: ZipNaming['mode'];
+  onZipNamingMode: (mode: ZipNaming['mode']) => void;
+  prefixInput: string;
+  onPrefixInput: (value: string) => void;
+  zipNote: string | null;
   busy: boolean;
   zipError: string | null;
   onDownloadOne: () => void;
@@ -61,7 +67,8 @@ export function ExportPanel(p: Props) {
   const entry = active?.entry ?? null;
   const activeReady = !!entry && entry.status === 'ok';
   const settled = !batch.loading && batch.encoded + batch.failed === batch.ready;
-  const canZip = settled && batch.included > 0;
+  const canZip = settled && batch.included > 0 && !batch.namingError;
+  const prefixMode = p.zipNamingMode === 'prefix';
   const fmt = FORMATS[settings.format];
   const preset = presetById(settings.preset);
   const edited = isEdited(settings);
@@ -365,6 +372,70 @@ export function ExportPanel(p: Props) {
       <p className="muted small" id="zip-option-hint">
         Leaves out exports bigger than their originals. Single downloads aren’t affected.
       </p>
+      <fieldset className="zip-naming" disabled={p.busy} data-testid="zip-naming">
+        <legend className="label">Filenames in ZIP</legend>
+        <div className="segmented" role="radiogroup" aria-label="Filenames in ZIP">
+          {([['original', 'Keep original names'], ['prefix', 'Use a prefix']] as const).map(([mode, label]) => (
+            <label key={mode} className={p.zipNamingMode === mode ? 'is-on' : ''}>
+              <input
+                type="radio"
+                name="zip-naming"
+                value={mode}
+                checked={p.zipNamingMode === mode}
+                onChange={() => p.onZipNamingMode(mode)}
+                data-testid={`zip-naming-${mode}`}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+        {prefixMode && (
+          <div className="field zip-prefix-field">
+            <label className="label" htmlFor="zip-prefix">Prefix</label>
+            <input
+              id="zip-prefix"
+              className="input mono zip-prefix-input"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              value={p.prefixInput}
+              aria-invalid={batch.namingError ? true : undefined}
+              aria-describedby="zip-prefix-msg"
+              onChange={(e) => p.onPrefixInput(e.currentTarget.value)}
+              data-testid="zip-prefix"
+            />
+            <p
+              id="zip-prefix-msg"
+              className={`small ${batch.namingError ? 'error-text' : 'muted'}`}
+              aria-live="polite"
+              data-testid="zip-prefix-msg"
+            >
+              {batch.namingError
+                ? `${batch.namingError} The ZIP can’t be downloaded until this is fixed. Single downloads still work.`
+                : `Files are numbered in ZIP order, like ${(p.prefixInput.trim() || 'name').replace(/ +/g, '-')}-01.${fmt.ext}. Letters A–Z, numbers, spaces, hyphens and underscores, up to ${PREFIX_MAX_LENGTH} characters. Single downloads keep their own names.`}
+            </p>
+            {!batch.namingError && (
+              <div className="zip-preview" data-testid="zip-preview">
+                {!settled ? (
+                  <p className="small muted">Names appear when encoding finishes.</p>
+                ) : batch.zipEntries.length ? (
+                  <ol className="zip-preview-list" tabIndex={0} aria-label="ZIP filenames, in order">
+                    {batch.zipEntries.map((e) => (
+                      <li key={e.id} data-testid="zip-preview-item" data-name={e.name}>
+                        <span className="mono">{e.name}</span>
+                        <span className="muted"> from {e.source}{e.needsConsent ? ' · needs your OK to enlarge' : ''}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="small muted">No files will be in the ZIP.</p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </fieldset>
       <button
         type="button"
         className="btn btn-block"
@@ -377,7 +448,9 @@ export function ExportPanel(p: Props) {
       >
         {batch.loading
           ? 'Reading images…'
-          : !settled
+          : batch.namingError
+            ? 'Fix the prefix to download ZIP'
+            : !settled
             ? `Encoding ${batch.encoded + batch.failed} of ${batch.ready}…`
             : canZip
               ? `${batch.skipped.length ? 'Download ZIP' : 'Download all as ZIP'} · ${batch.included} file${batch.included === 1 ? '' : 's'} · ${formatBytes(batch.zipBytes)}`
@@ -414,7 +487,7 @@ export function ExportPanel(p: Props) {
               <ul>
                 {batch.skipped.map(({ id, filename }) => <li key={id}>{filename}</li>)}
               </ul>
-              {!canZip && settled && (
+              {batch.included === 0 && settled && (
                 <p>Turn off “Skip larger exports in ZIP” or change your export settings to include files.</p>
               )}
             </div>
@@ -446,6 +519,11 @@ export function ExportPanel(p: Props) {
             ))}
           </ul>
         </div>
+      )}
+      {p.zipNote && (
+        <p className="small warn-text zip-note" role="status" data-testid="zip-note">
+          {p.zipNote}
+        </p>
       )}
       {p.zipError && (
         <p className="small error-text" role="alert">

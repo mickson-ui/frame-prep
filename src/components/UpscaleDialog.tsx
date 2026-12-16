@@ -1,16 +1,19 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Rect } from '../lib/crop';
+import { formatBytes } from '../lib/render';
 
 export interface ConsentImage {
   id: string;
   name: string;
   rect: Rect;
   factor: number;
+  /** The name this file has in the ZIP preview. */
+  zipName?: string;
 }
 
 export type ConsentRequest =
   | { kind: 'one'; images: [ConsentImage] }
-  | { kind: 'zip'; images: ConsentImage[]; others: number };
+  | { kind: 'zip'; images: ConsentImage[]; others: number; prefixed: boolean; skipBytes: number };
 
 interface Props {
   request: ConsentRequest;
@@ -80,18 +83,27 @@ export function UpscaleDialog({ request, target, custom, onResolve }: Props) {
         {request.images.map((im) => (
           <li key={im.id}>
             <span className="dialog-name">{im.name}</span>
+            {!one && request.prefixed && im.zipName && (
+              <span className="mono small" data-testid="upscale-zip-name">In ZIP as {im.zipName}</span>
+            )}
             <span className="mono small">
               {fmt(Math.round(im.rect.w))} × {fmt(Math.round(im.rect.h))} → {fmt(target.w)} × {fmt(target.h)} · {im.factor.toFixed(2)}× larger
             </span>
           </li>
         ))}
       </ul>
+      {!one && request.others > 0 && (
+        <p className="small muted" data-testid="upscale-skip-note">
+          Leaving {n === 1 ? 'it' : 'them'} out downloads {request.others} file{request.others === 1 ? '' : 's'} ({formatBytes(request.skipBytes)}).
+          {request.prefixed && ' The other files keep the names shown in the preview, so some numbers may be missing.'}
+        </p>
+      )}
       <div className="dialog-actions">
         <button type="button" className="btn btn-primary" onClick={() => onResolve('enlarge')} data-testid="upscale-enlarge">
           {one ? 'Enlarge and download' : `Enlarge ${n === 1 ? 'it' : `all ${n}`} and download ZIP`}
         </button>
         {!one && request.others > 0 && (
-          <button type="button" className="btn" onClick={() => onResolve('skip')} data-testid="upscale-skip">
+          <button type="button" className="btn" onClick={() => onResolve('skip')} data-testid="upscale-skip" data-zip-bytes={request.skipBytes}>
             Leave {n === 1 ? 'it' : 'them'} out ({request.others} other{request.others === 1 ? '' : 's'} in ZIP)
           </button>
         )}

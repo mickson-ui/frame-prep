@@ -41,7 +41,38 @@ export function zipByteLength(entries: readonly { name: string; bytes: number }[
   );
 }
 
+export class ZipEntryNameError extends Error {}
+
+/** C0 and C1 control characters, including DEL. */
+const isControl = (ch: string) => {
+  const cp = ch.codePointAt(0)!;
+  return cp < 0x20 || (cp >= 0x7f && cp <= 0x9f);
+};
+
+/**
+ * Every archive entry must be a plain filename: no folders, separators, drive
+ * prefixes, control characters or dot-only names, and no two names that differ
+ * only by letter case (they would overwrite each other when unzipped on macOS
+ * or Windows). Throws instead of renaming, so what was previewed is what ships.
+ */
+export function assertPlainEntryNames(names: readonly string[]): void {
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (!name || name.trim() !== name || /^\.+$/.test(name)) {
+      throw new ZipEntryNameError(`“${name}” isn’t a usable filename.`);
+    }
+    if ([...name].some((ch) => isControl(ch) || ch === '/' || ch === '\\' || ch === ':')) {
+      const shown = [...name].map((ch) => (isControl(ch) ? '?' : ch)).join('');
+      throw new ZipEntryNameError(`“${shown}” contains a path, drive or control character.`);
+    }
+    const key = name.normalize('NFC').toLowerCase();
+    if (seen.has(key)) throw new ZipEntryNameError(`Two files would both be called “${name}” in the ZIP.`);
+    seen.add(key);
+  }
+}
+
 export function createZip(entries: ZipEntry[], now = new Date()): Blob {
+  assertPlainEntryNames(entries.map((e) => e.name));
   const { time, date } = dosDateTime(now);
   const parts: BlobPart[] = [];
   const central: Uint8Array[] = [];

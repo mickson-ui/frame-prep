@@ -22,6 +22,8 @@
 
 **ZIP size:** By default the ZIP includes every successful export. Turn on **Skip larger exports in ZIP** to leave out exports whose bytes exceed the original file. Frame Prep names each excluded file and updates the count and archive size. It never substitutes original files, and the single-image download still works even if its ZIP entry is excluded.
 
+**ZIP filenames:** By default the ZIP uses the same names as single downloads (**Keep original names**). Choose **Use a prefix** and type, for example, `bookstore` to get `bookstore-01.webp`, `bookstore-02.webp` and so on, in the order shown in the image list, with the extension of the format you picked. A preview lists the exact names before you download. Failed exports and files left out by **Skip larger exports in ZIP** are removed before numbering, so the numbers have no gaps. If you then leave images out at the enlargement prompt, the prompt names them and the remaining files keep the numbers from the preview. A prefix can use letters A–Z, numbers, spaces, hyphens and underscores, up to 60 characters. Spaces become a hyphen. Anything else shows an error and pauses the ZIP download until you fix it. Single downloads keep their usual names either way. Renaming never re-encodes: ZIP entries are byte-for-byte the files you'd get one at a time.
+
 **Keyboard:** Focus the crop canvas. Use the arrow keys to move the crop, Shift for larger steps, `+` and `-` to zoom, or `0` to reset position and zoom. The enlargement prompt opens with focus on **Cancel**, so pressing Enter never approves it. Esc also cancels, Tab stays inside the prompt, and closing it returns focus to the download button you used.
 
 **Touch:** On phones and tablets every control is at least 44 × 44 px.
@@ -56,6 +58,7 @@ Your last export preset, format, width, and quality are remembered in this brows
 
 - **Chrome:** every feature in this README was tested in Google Chrome at three viewports: desktop (1,440 × 900), 1,180 × 820 landscape with touch, and phone (390 × 844, touch). The tests used the production build and inspected the downloaded files.
 - **Safari before presets:** WebP export (including the bundled encoder) was checked in Mac Safari and on an iPhone before the presets were added.
+- **ZIP filenames:** tested in Google Chrome at all three viewports and in Playwright's WebKit build at desktop and phone sizes. Playwright WebKit is close to Safari's engine but isn't Safari. ZIP naming hasn't been checked in real Mac or iPhone Safari yet.
 - **Mac Safari with presets:** all three presets and single and ZIP downloads were checked with a local test fixture. The JPG fix was verified on an EXIF-rotated photo: upright pixels, no EXIF or GPS, and matching JPGs inside the ZIP. The local fixture loader bypassed the native file picker. A separate protected-preview check confirmed normal file selection and downloads in both Mac and iPhone Safari.
 
 ## Tests
@@ -65,9 +68,10 @@ npm test
 npm run samples
 npm run test:e2e
 npm run verify:exports
+python3 scripts/verify_zip_names.py
 ```
 
-The end-to-end checks need installed Google Chrome and generated fixtures. Fixture generation and export verification use Python 3 with Pillow. `npm run test:e2e` builds the app for production and serves it on port 5299, then runs in Chrome at desktop, 1,180 px landscape, and phone sizes.
+The end-to-end checks need installed Google Chrome and generated fixtures. Fixture generation and export verification use Python 3 with Pillow. `npm run test:e2e` builds the app for production and serves it on port 5299, then runs in Chrome at desktop, 1,180 px landscape, and phone sizes. The ZIP filename tests also run in Playwright's WebKit at desktop and phone sizes (`npx playwright install webkit` first).
 
 The browser tests cover:
 - All three presets.
@@ -76,6 +80,7 @@ The browser tests cover:
 - Layout: no sideways scrolling, no clipped or cut-off controls, visible focus on every keyboard stop, and touch-target size.
 - Native and fallback WebP encoding.
 - That originals are unchanged.
+- ZIP filenames, as separate PNG and WebP runs: default names, duplicate source names, invalid prefixes, the larger-export filter on and off, every file excluded, and both enlargement choices. Each ZIP's size and entries must match what the page showed, and each entry must be byte-identical to that image's single download.
 
 The export verifier reads the actual downloaded files and ZIPs. It checks:
 - Format signature, dimensions, and byte size.
@@ -84,6 +89,8 @@ The export verifier reads the actual downloaded files and ZIPs. It checks:
 - That no EXIF, GPS, or comment data remains.
 - Unique ZIP entries.
 - That the batch totals shown equal the real byte sums.
+
+`scripts/verify_zip_names.py` reopens the ZIPs from the filename tests with Python's `zipfile`. It checks each archive's size and entry names against what the page promised, plus CRCs, plain filenames, and real image bytes.
 
 ## Contributing
 
