@@ -12,7 +12,7 @@ import { FORMATS, REEL, presetById } from './lib/presets';
 import { loadExportSettings, saveExportSettings } from './lib/exportSettings';
 import { aspectTag } from './lib/names';
 import { UpscaleDialog, type ConsentRequest } from './components/UpscaleDialog';
-import { createZip } from './lib/zip';
+import { createZip, zipByteLength } from './lib/zip';
 import { PREVIEW_LAYOUTS, type PreviewMode } from './lib/display';
 import type { EncodeEntry, ExportSettings, Item, ViewMode } from './types';
 
@@ -35,7 +35,11 @@ interface Job {
 
 export interface BatchSummary {
   ready: number;
+  loading: boolean;
   encoded: number;
+  included: number;
+  skipped: { id: string; filename: string }[];
+  zipBytes: number;
   failed: number;
   totalBytes: number;
   originalBytes: number;
@@ -66,6 +70,7 @@ export default function App() {
   const [encoded, setEncoded] = useState<Record<string, EncodeEntry>>({});
   const [dragging, setDragging] = useState(false);
   const [zipBusy, setZipBusy] = useState(false);
+  const [skipLarger, setSkipLarger] = useState(false);
   const [zipError, setZipError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -268,25 +273,42 @@ export default function App() {
   const activeJob = jobs.find((j) => j.id === activeId);
   const activeEntry = entryFor(activeJob);
 
-  const batch: BatchSummary = useMemo(() => {
-    const b: BatchSummary = { ready: jobs.length, encoded: 0, failed: 0, totalBytes: 0, originalBytes: 0, bigger: [], failures: [], needsConsent: 0 };
-    for (const j of jobs) {
-      const it = items.find((i) => i.id === j.id)!;
-      if (j.upscale && !it.allowUpscale) b.needsConsent++;
-      const e = encoded[j.id];
-      if (!e || e.key !== j.key) continue;
-      if (e.status === 'ok') {
-        b.encoded++;
-        b.totalBytes += e.blob.size;
-        b.originalBytes += it.bytes;
-        if (e.blob.size > it.bytes) b.bigger.push(it.name);
-      } else {
-        b.failed++;
-        b.failures.push({ name: it.name, message: e.message });
+  // The totals, consent dialog and downloaded archive use the same filtered jobs.
+  const { batch, zipItems } = useMemo(() => {
+    const batch: BatchSummary = {
+      ready: jobs.length, loading: items.some((it) => it.status === 'loading'), encoded: 0,
+      included: 0, skipped: [], zipBytes: 0, failed: 0, totalBytes: 0,
+      originalBytes: 0, bigger: [], failures: [], needsConsent: 0,
+    };
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const zipItems: { job: Job; item: Item; name: string; blob: Blob }[] = [];
+    for (const job of jobs) {
+      const item = byId.get(job.id)!;
+      const e = encoded[job.id];
+      if (!e || e.key !== job.key) continue;
+      if (e.status === 'error') {
+        batch.failed++;
+        batch.failures.push({ name: item.name, message: e.message });
+        continue;
       }
+      batch.encoded++;
+      const name = names.get(job.id)!;
+      if (e.blob.size > item.bytes) {
+        if (skipLarger) {
+          batch.skipped.push({ id: job.id, filename: name });
+          continue;
+        }
+        batch.bigger.push(item.name);
+      }
+      zipItems.push({ job, item, name, blob: e.blob });
+      batch.totalBytes += e.blob.size;
+      batch.originalBytes += item.bytes;
+      if (job.upscale && !item.allowUpscale) batch.needsConsent++;
     }
-    return b;
-  }, [jobs, encoded, items]);
+    batch.included = zipItems.length;
+    if (zipItems.length) batch.zipBytes = zipByteLength(zipItems.map(({ name, blob }) => ({ name, bytes: blob.size })));
+    return { batch, zipItems };
+  }, [jobs, encoded, items, names, skipLarger]);
 
   const stripInfo: Record<string, StripInfo> = {};
   for (const j of jobs) {
@@ -325,11 +347,9 @@ export default function App() {
     setZipError(null);
     try {
       const entries = [];
-      for (const j of jobs) {
-        if (skip.has(j.id)) continue;
-        const e = entryFor(j);
-        if (e?.status !== 'ok') continue;
-        entries.push({ name: names.get(j.id)!, data: new Uint8Array(await e.blob.arrayBuffer()) });
+      for (const { job, name, blob } of zipItems) {
+        if (skip.has(job.id)) continue;
+        entries.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
       }
       if (!entries.length) throw new Error('Nothing to export yet.');
       downloadBlob(createZip(entries), zipName(entries.length, presetById(settings.preset).label));
@@ -341,13 +361,13 @@ export default function App() {
   };
 
   const downloadZip = () => {
-    if (zipBusy) return;
-    const pending = jobs.filter((j) => needsConsent(j) && entryFor(j)?.status === 'ok');
+    if (zipBusy || batch.loading || batch.encoded + batch.failed !== batch.ready || !zipItems.length) return;
+    const pending = zipItems.filter(({ job, item }) => job.upscale && !item.allowUpscale);
     if (pending.length) {
       setConsent({
         kind: 'zip',
-        images: pending.map((j) => ({ id: j.id, name: items.find((i) => i.id === j.id)!.name, rect: j.rect, factor: j.upscale! })),
-        others: batch.encoded - pending.length,
+        images: pending.map(({ job, item }) => ({ id: job.id, name: item.name, rect: job.rect, factor: job.upscale! })),
+        others: zipItems.length - pending.length,
       });
       return;
     }
@@ -504,6 +524,8 @@ export default function App() {
           }
           onAllowUpscale={(allow) => active && setAllowUpscale([active.id], allow)}
           batch={batch}
+          skipLarger={skipLarger}
+          onSkipLarger={setSkipLarger}
           busy={zipBusy}
           zipError={zipError}
           onDownloadOne={downloadOne}

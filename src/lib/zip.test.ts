@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crc32, createZip } from './zip';
+import { crc32, createZip, zipByteLength } from './zip';
 
 describe('zip', () => {
   it('crc32 matches known value', () => {
@@ -17,4 +17,13 @@ describe('zip', () => {
     expect(dv.getUint32(eocd, true)).toBe(0x06054b50);
     expect(dv.getUint16(eocd + 10, true)).toBe(2);
   });
+});
+
+it('archive byte length includes both UTF-8 filenames and ZIP headers', () => {
+  const entries = [
+    { name: 'portrait.jpg', data: Uint8Array.of(1, 2, 3) },
+    { name: 'é-東京.webp', data: Uint8Array.of(4, 5) },
+  ];
+  expect(zipByteLength(entries.map(({ name, data }) => ({ name, bytes: data.length }))))
+    .toBe(createZip(entries).size);
 });

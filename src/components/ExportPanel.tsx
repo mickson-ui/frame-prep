@@ -30,6 +30,8 @@ interface Props {
   } | null;
   onAllowUpscale: (allow: boolean) => void;
   batch: BatchSummary;
+  skipLarger: boolean;
+  onSkipLarger: (skip: boolean) => void;
   busy: boolean;
   zipError: string | null;
   onDownloadOne: () => void;
@@ -56,7 +58,8 @@ export function ExportPanel(p: Props) {
   };
   const entry = active?.entry ?? null;
   const activeReady = !!entry && entry.status === 'ok';
-  const allEncoded = batch.ready > 0 && batch.encoded + batch.failed === batch.ready && batch.encoded > 0;
+  const settled = !batch.loading && batch.encoded + batch.failed === batch.ready;
+  const canZip = settled && batch.included > 0;
   const fmt = FORMATS[settings.format];
   const preset = presetById(settings.preset);
   const edited = isEdited(settings);
@@ -305,38 +308,74 @@ export function ExportPanel(p: Props) {
       >
         Download {fmt.label}
       </button>
+      <label className="check small zip-option">
+        <input
+          type="checkbox"
+          checked={p.skipLarger}
+          disabled={p.busy}
+          onChange={(e) => p.onSkipLarger(e.target.checked)}
+          aria-describedby="zip-option-hint"
+          data-testid="skip-larger"
+        />
+        Skip larger exports in ZIP
+      </label>
+      <p className="muted small" id="zip-option-hint">
+        Leaves out exports bigger than their originals. Single downloads aren’t affected.
+      </p>
       <button
         type="button"
         className="btn btn-block"
         // Not disabled while busy, so focus can return here after the prompt; clicks are ignored meanwhile.
-        disabled={!allEncoded}
+        disabled={!canZip}
         aria-disabled={p.busy || undefined}
         onClick={p.onDownloadZip}
         data-testid="download-zip"
+        data-zip-bytes={canZip ? batch.zipBytes : undefined}
       >
-        {batch.ready === 0
-          ? 'Download all as ZIP'
-          : allEncoded
-            ? `Download all as ZIP · ${batch.encoded} file${batch.encoded === 1 ? '' : 's'} · ${formatBytes(batch.totalBytes)}`
-            : `Encoding ${batch.encoded + batch.failed} of ${batch.ready}…`}
+        {batch.loading
+          ? 'Reading images…'
+          : !settled
+            ? `Encoding ${batch.encoded + batch.failed} of ${batch.ready}…`
+            : canZip
+              ? `${batch.skipped.length ? 'Download ZIP' : 'Download all as ZIP'} · ${batch.included} file${batch.included === 1 ? '' : 's'} · ${formatBytes(batch.zipBytes)}`
+              : batch.skipped.length
+                ? 'No files to include in ZIP'
+                : 'Download all as ZIP'}
       </button>
       {batch.encoded > 0 && (
         <div className="batch-summary small" data-testid="batch-summary" aria-live="polite">
-          <p>
-            <span className="mono" data-testid="batch-original" data-bytes={batch.originalBytes}>
-              {formatBytes(batch.originalBytes)}
-            </span>{' '}
-            originals →{' '}
-            <span className="mono" data-testid="batch-export" data-bytes={batch.totalBytes}>
-              {formatBytes(batch.totalBytes)}
-            </span>{' '}
-            exported ({batch.encoded} file{batch.encoded === 1 ? '' : 's'})
-          </p>
-          <p className={saved >= 0 ? '' : 'warn-text'} data-testid="batch-saving">
-            {saved >= 0
-              ? `Saved ${formatBytes(saved)} (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`
-              : `Exports are ${formatBytes(-saved)} bigger than the originals (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`}
-          </p>
+          {batch.included > 0 && (
+            <>
+              <p>
+                <span className="mono" data-testid="batch-original" data-bytes={batch.originalBytes}>
+                  {formatBytes(batch.originalBytes)}
+                </span>{' '}
+                originals →{' '}
+                <span className="mono" data-testid="batch-export" data-bytes={batch.totalBytes}>
+                  {formatBytes(batch.totalBytes)}
+                </span>{' '}
+                exported ({batch.included} file{batch.included === 1 ? '' : 's'})
+              </p>
+              <p className={saved >= 0 ? '' : 'warn-text'} data-testid="batch-saving">
+                {saved >= 0
+                  ? `Saved ${formatBytes(saved)} (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`
+                  : `Exports are ${formatBytes(-saved)} bigger than the originals (${sizeChange(batch.originalBytes, batch.totalBytes).text}).`}
+              </p>
+            </>
+          )}
+          {batch.skipped.length > 0 && (
+            <div className="warn-text" data-testid="batch-skipped">
+              <p>
+                {batch.skipped.length} {batch.skipped.length === 1 ? 'export left out' : 'exports left out'} of the ZIP:
+              </p>
+              <ul>
+                {batch.skipped.map(({ id, filename }) => <li key={id}>{filename}</li>)}
+              </ul>
+              {!canZip && settled && (
+                <p>Turn off “Skip larger exports in ZIP” or change your export settings to include files.</p>
+              )}
+            </div>
+          )}
           {batch.bigger.length > 0 && (
             <p className="warn-text" data-testid="batch-bigger">
               {batch.bigger.length} file{batch.bigger.length === 1 ? '' : 's'} got bigger than the original:{' '}

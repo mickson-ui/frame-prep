@@ -18,6 +18,8 @@
 
    For each image, the panel shows original and exported dimensions and real file sizes, and says when a file got bigger. Batch totals show the bytes saved or added. Images that fail to encode are listed by name and left out. Download one file or the whole batch as a ZIP. Frame Prep gives duplicate filenames distinct names, and file extensions always match the real format.
 
+**ZIP size:** By default the ZIP includes every successful export. Turn on **Skip larger exports in ZIP** to leave out exports whose bytes exceed the original file. Frame Prep names each excluded file and updates the count and archive size. It never substitutes original files, and the single-image download still works even if its ZIP entry is excluded.
+
 **Keyboard:** Focus the crop canvas. Use the arrow keys to move the crop, Shift for larger steps, `+` and `-` to zoom, or `0` to reset position and zoom. The enlargement prompt opens with focus on **Cancel**, so pressing Enter never approves it. Esc also cancels, Tab stays inside the prompt, and closing it returns focus to the download button you used.
 
 **Touch:** On phones and tablets every control is at least 44 × 44 px.
