@@ -272,12 +272,16 @@ export default function App() {
         if (!item?.bitmap) continue;
         try {
           const canvas = renderForFormat(item.bitmap, job.src, job.out.w, job.out.h, settings.format);
-          const { blob, encoder } = await encodeImage(canvas, settings.format, settings.quality);
-          canvas.width = canvas.height = 0;
+          const { blob, encoder } = await encodeImage(canvas, settings.format, settings.quality)
+            .finally(() => { canvas.width = canvas.height = 0; });
+          // A newer batch may have finished while this encoder was pending.
+          if (generation.current !== my) return;
           if (!itemsRef.current.some((i) => i.id === job.id)) continue;
           putEncoded(job.id, { key: job.key, status: 'ok', blob, url: URL.createObjectURL(blob), encoder });
           setEncoderError(null);
         } catch (err) {
+          if (generation.current !== my) return;
+          if (!itemsRef.current.some((i) => i.id === job.id)) continue;
           if (err instanceof WebPUnsupportedError) setEncoderError(err.message);
           putEncoded(job.id, {
             key: job.key,
@@ -288,7 +292,10 @@ export default function App() {
         await new Promise((r) => setTimeout(r, 0));
       }
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      generation.current++;
+      clearTimeout(timer);
+    };
     // jobsSignature captures everything relevant in jobs/activeId/settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobsSignature, putEncoded]);
