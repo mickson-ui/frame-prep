@@ -4,7 +4,7 @@
 
 **[Open Frame Prep](https://frame-prep.vercel.app/)**
 
-<!-- Add the approved demo GIF here. -->
+![Frame Prep demo: crop sample screenshots, switch between case-study previews, and export a batch](docs/demo.gif)
 
 ## Features
 
