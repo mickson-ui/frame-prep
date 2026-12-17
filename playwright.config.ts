@@ -22,15 +22,15 @@ export default defineConfig({
       name: 'phone-chrome',
       use: { channel: 'chrome', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
     },
-    // Playwright's WebKit build (close to Safari's engine, but not Safari) for the ZIP naming flow.
+    // Playwright's WebKit build (close to Safari's engine, but not Safari) for focused download and branding checks.
     {
       name: 'desktop-webkit',
-      testMatch: /zip-names\.spec\.ts/,
+      testMatch: /(zip-names|brand|reel-label)\.spec\.ts/,
       use: { browserName: 'webkit', viewport: { width: 1440, height: 900 } },
     },
     {
       name: 'phone-webkit',
-      testMatch: /zip-names\.spec\.ts/,
+      testMatch: /(zip-names|brand|reel-label)\.spec\.ts/,
       use: { browserName: 'webkit', viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
     },
   ],
