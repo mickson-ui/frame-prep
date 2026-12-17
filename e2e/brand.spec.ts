@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-test('shows the supplied mark once and serves the 32-pixel favicon', async ({ page }) => {
+test('shows the mark without a visible wordmark and serves the 32-pixel favicon', async ({ page }) => {
   await page.goto('/');
   const brand = page.getByRole('heading', { name: 'Frame Prep', level: 1 });
   await expect(brand).toBeVisible();
   const mark = brand.locator('img');
-  await expect(mark).toHaveAttribute('alt', '');
+  await expect(mark).toHaveAttribute('alt', 'Frame Prep');
+  await expect(brand).toHaveText('');
   await expect.poll(() => mark.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
   await expect(mark).toBeVisible();
   expect(await mark.evaluate(n => n.getBoundingClientRect().width)).toBe(28);
