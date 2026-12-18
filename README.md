@@ -2,6 +2,18 @@
 
 **Crop a batch of screenshots, see how each will sit in a portfolio case study, then download the exact JPG, WebP or PNG you previewed.** Frame Prep runs in the browser. It never uploads your images or changes the originals.
 
+**[Open Frame Prep](https://frame-prep.vercel.app/)**
+
+![Frame Prep demo: crop sample screenshots, switch between case-study previews, and export a batch](docs/demo.gif)
+
+## Features
+
+- Crop a batch with independent crops per image. Keep the original aspect ratio or choose 16:9, 4:3, 1:1, or 9:16.
+- Preview exports in phone and desktop case-study layouts before downloading.
+- Use WhatsApp, Portfolio, Reel Cover, or Custom size presets. Export JPG, WebP, or PNG, depending on the preset.
+- Download one file or a batch ZIP, with optional prefix naming and a filter to skip exports that are larger than their originals.
+- Process images locally in your browser without uploading them. Re-encoding strips source metadata such as EXIF and GPS.
+
 ## How to use it
 
 1. **Add images.** Drop in screenshots, photos, or covers as PNG, JPEG, or WebP files.
