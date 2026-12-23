@@ -56,6 +56,8 @@ h1, h2, p { margin: 0; }
 }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; letter-spacing: 0.01em; }
 .brand-mark { display: block; flex: none; }
+.maker { display: inline-flex; align-items: center; min-width: 44px; height: 44px; margin-left: auto; color: var(--muted); white-space: nowrap; text-underline-offset: 3px; }
+.maker:hover { color: var(--text); }
 
 .strip {
   grid-area: strip;
@@ -369,6 +371,7 @@ input[type='range']:disabled { opacity: 0.4; }
   }
   .topbar { height: 44px; }
   .topbar-note { margin-left: auto; }
+  .maker { margin-left: 0; }
   .stage { height: 62svh; min-height: 340px; }
   .stage:has(.preview) { height: auto; }
   .stage:has(.preview) .stage-body { overflow: visible; }
