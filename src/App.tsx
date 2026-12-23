@@ -523,6 +523,7 @@ export default function App() {
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}frameprep-logo.svg`} alt="Frame Prep" width={28} height={28} />
         </h1>
         <span className="topbar-note muted small">Local only · nothing is uploaded</span>
+        <a className="maker small" href="https://bymiksik.com" target="_blank" rel="noopener">by miksík</a>
         <input
           ref={fileInput}
           type="file"

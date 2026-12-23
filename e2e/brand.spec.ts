@@ -19,3 +19,11 @@ test('shows the mark without a visible wordmark and serves the 32-pixel favicon'
   expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([32, 32]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => window.innerWidth));
 });
+
+test('credits the maker with a link that keeps the current batch open', async ({ page }) => {
+  await page.goto('/');
+  const maker = page.getByRole('link', { name: 'by miksík' });
+  await expect(maker).toBeVisible();
+  await expect(maker).toHaveAttribute('href', 'https://bymiksik.com');
+  await expect(maker).toHaveAttribute('target', '_blank');
+});
