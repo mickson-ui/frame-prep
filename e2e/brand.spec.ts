@@ -26,4 +26,5 @@ test('credits the maker with a link that keeps the current batch open', async ({
   await expect(maker).toBeVisible();
   await expect(maker).toHaveAttribute('href', 'https://bymiksik.com');
   await expect(maker).toHaveAttribute('target', '_blank');
+  await expect(maker).toHaveAttribute('rel', 'noopener noreferrer');
 });
