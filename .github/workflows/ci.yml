@@ -12,10 +12,15 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Keep browser binaries on the same path actions/cache restores.
+  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
+  DEBIAN_FRONTEND: noninteractive
+
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,12 +49,26 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: playwright-browsers
         with:
-          path: ~/.cache/ms-playwright
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
           key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chrome webkit
+        run: |
+          set -euo pipefail
+          # playwright.config.ts uses channel: 'chrome' and browserName: 'webkit' only.
+          # GitHub-hosted Ubuntu already ships Google Chrome; do not download Chromium or Firefox.
+          printf '%s\n' 'Acquire::Retries "5";' 'Acquire::http::Timeout "20";' 'Acquire::https::Timeout "20";' | sudo tee /etc/apt/apt.conf.d/80-ci-retries >/dev/null
+          browsers=(webkit)
+          if ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1; then
+            browsers+=(chrome)
+          else
+            google-chrome --version || google-chrome-stable --version
+          fi
+          # OS packages are not stored in the browser cache, so install-deps still runs.
+          npx playwright install-deps "${browsers[@]}"
+          npx playwright install "${browsers[@]}"
 
       - name: Generate E2E samples
         run: |
