@@ -79,6 +79,7 @@ h1, h2, p { margin: 0; }
   background: var(--panel);
   border-left: 1px solid var(--line);
   overflow-y: auto;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -323,18 +324,22 @@ input[type='range']:disabled { opacity: 0.4; }
 .zip-option { min-height: 44px; margin-top: 6px; cursor: pointer; }
 #zip-option-hint { margin: 0 0 8px; }
 [data-testid='batch-skipped'] li { overflow-wrap: anywhere; }
-.zip-naming { display: grid; gap: 8px; margin: 0 0 10px; }
+.zip-naming { display: grid; gap: 8px; margin: 0 0 10px; min-width: 0; }
 .zip-naming .segmented label { white-space: normal; }
 /* WebKit doesn't treat arrow-key radio moves as :focus-visible, so ring on any focus here. */
 .zip-naming .segmented label:has(input:focus) { outline: 2px solid var(--accent); outline-offset: 1px; }
-.zip-prefix-field { gap: 6px; }
+.zip-prefix-field { gap: 6px; min-width: 0; }
 .zip-prefix-field .label { margin-bottom: 0; }
 .zip-prefix-input { width: 100%; min-width: 0; }
 .zip-prefix-input[aria-invalid='true'] { border-color: #c25050; }
 #zip-prefix-msg { margin: 0; overflow-wrap: anywhere; }
+.zip-preview { min-width: 0; }
+/* Prefixes can be 60 characters with a long unbreakable run; wrap instead of widening the side panel. */
+.zip-preview p, .zip-preview strong { overflow-wrap: anywhere; }
 .zip-preview-list {
   margin: 0; padding: 6px 8px 6px 30px; max-height: 168px; overflow-y: auto; font-size: 12px;
   background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--radius); display: grid; gap: 2px;
+  min-width: 0;
 }
 .zip-preview-list:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .zip-preview-list li { overflow-wrap: anywhere; }
